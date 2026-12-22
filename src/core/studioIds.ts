@@ -5,4 +5,5 @@ export const studioIds = {
   configureSimulator: 'basaltStudio.simulator.configure',
   buildSimulator: 'basaltStudio.simulator.build',
   launchSimulator: 'basaltStudio.simulator.launch',
+  previewSimulator: 'basaltStudio.simulator.preview',
 } as const;

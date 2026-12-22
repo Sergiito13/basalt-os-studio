@@ -66,14 +66,34 @@ exports.run = async function () {
       'Simulator command not registered',
     );
   }
+  assert.ok(commands.includes('basaltStudio.simulator.preview'));
+  const previewTabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter(
+        (tab) =>
+          tab.label === 'BasaltOS Simulator' &&
+          tab.input instanceof vscode.TabInputWebview,
+      );
+  await vscode.commands.executeCommand('basaltStudio.simulator.preview');
+  await vscode.commands.executeCommand('basaltStudio.simulator.preview');
+  // VS Code publishes tab-group changes asynchronously across the host boundary.
+  const deadline = Date.now() + 5000;
+  while (!previewTabs().length && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  const previews = previewTabs();
+  assert.equal(previews.length, 1, 'Expected one simulator preview tab');
+  await vscode.window.tabGroups.close(previews);
   const root = await mkdtemp(join(tmpdir(), 'basalt-host-'));
   const tree = new ProjectTree(
     () => [{ name: 'fixture', uri: vscode.Uri.file(root), index: 0 }],
     (folder) => detectProject((marker) => readLocalMarker(folder, marker)),
   );
   try {
+    const sections = await tree.getChildren();
+    assert.equal(sections[0].label, 'PROJECT');
     assert.equal(
-      (await tree.getChildren())[0].description,
+      (await tree.getChildren(sections[0]))[0].description,
       'Not a BasaltOS project',
     );
     await writeFile(
@@ -84,7 +104,10 @@ exports.run = async function () {
       join(root, 'CMakePresets.json'),
       '{"configurePresets":[{"name":"desktop-debug"}]}',
     );
-    assert.equal((await tree.getChildren())[0].description, 'BasaltOS project');
+    assert.equal(
+      (await tree.getChildren(sections[0]))[0].description,
+      'BasaltOS project',
+    );
   } finally {
     tree.dispose();
     await rm(root, { recursive: true, force: true });

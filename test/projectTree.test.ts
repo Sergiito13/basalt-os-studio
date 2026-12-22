@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
+import { studioIds } from '../src/core/studioIds';
 import { ProjectTree } from '../src/views/projectTree';
 import type { ProjectStatus } from '../src/workspace/projectDetection';
 
@@ -14,7 +15,8 @@ it('returns empty children when no folder is open', async () => {
   tree.refresh();
   tree.dispose();
 });
-it('recognizes independent local folders, ignores nonlocal ones and provides leaf items', async () => {
+
+it('groups projects and exposes only actual simulator commands', async () => {
   const folders = [
     { name: 'basalt', uri: vscode.Uri.file('/fixture/basalt'), index: 0 },
     { name: 'other', uri: vscode.Uri.file('/fixture/other'), index: 1 },
@@ -25,7 +27,18 @@ it('recognizes independent local folders, ignores nonlocal ones and provides lea
     .mockResolvedValueOnce('recognized')
     .mockResolvedValueOnce('notBasalt');
   const tree = new ProjectTree(() => folders, detect);
-  const children = await tree.getChildren();
+  const roots = await tree.getChildren();
+  expect(roots.map((item) => item.label)).toEqual([
+    'PROJECT',
+    'SIMULATOR',
+    'FIRMWARE',
+    'DEVICE',
+  ]);
+  expect(detect).not.toHaveBeenCalled();
+  const [project, simulator, firmware, device] = roots;
+  if (!project || !simulator || !firmware || !device)
+    throw new Error('Expected sections');
+  const children = await tree.getChildren(project);
   expect(children.map((item) => item.description)).toEqual([
     'BasaltOS project',
     'Not a BasaltOS project',
@@ -33,9 +46,21 @@ it('recognizes independent local folders, ignores nonlocal ones and provides lea
   ]);
   expect(detect).toHaveBeenCalledTimes(2);
   const first = children[0];
-  expect(first).toBeDefined();
-  if (!first) throw new Error('Expected first project');
+  if (!first) throw new Error('Expected project item');
   expect(tree.getTreeItem(first)).toBe(first);
   expect(await tree.getChildren(first)).toEqual([]);
+  expect(
+    (await tree.getChildren(simulator)).map((item) => item.command?.command),
+  ).toEqual([
+    studioIds.configureSimulator,
+    studioIds.buildSimulator,
+    studioIds.previewSimulator,
+    studioIds.launchSimulator,
+  ]);
+  for (const section of [firmware, device]) {
+    const items = await tree.getChildren(section);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.command).toBeUndefined();
+  }
   tree.dispose();
 });

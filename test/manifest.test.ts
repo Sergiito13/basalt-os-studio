@@ -25,6 +25,7 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
         { command: studioIds.configureSimulator },
         { command: studioIds.buildSimulator },
         { command: studioIds.launchSimulator },
+        { command: studioIds.previewSimulator },
       ],
     },
   });
