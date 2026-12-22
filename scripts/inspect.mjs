@@ -16,6 +16,8 @@ const required = [
   'extension/dist/workspace/projectDetection.js',
   'extension/dist/workspace/localMarkers.js',
   'extension/dist/views/projectTree.js',
+  'extension/dist/simulator/desktopSimulator.js',
+  'extension/dist/simulator/simulatorCommands.js',
 ];
 for (const path of Object.keys(zip)) {
   console.log(path);

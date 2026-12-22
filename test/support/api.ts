@@ -37,7 +37,34 @@ export function editorApi() {
       },
       onDidChangeWorkspaceFolders: vi.fn(() => disposable),
     },
-    window: { createTreeView: vi.fn(() => disposable) },
+    window: {
+      createTreeView: vi.fn(() => disposable),
+      showWarningMessage: vi.fn(),
+      showErrorMessage: vi.fn(),
+      showQuickPick: vi.fn(),
+    },
+    ProcessExecution: class {
+      constructor(
+        readonly process: string,
+        readonly args: string[],
+        readonly options: unknown,
+      ) {}
+    },
+    Task: class {
+      constructor(
+        readonly definition: unknown,
+        readonly scope: unknown,
+        readonly name: string,
+        readonly source: string,
+        readonly execution: unknown,
+      ) {}
+    },
+    tasks: {
+      get taskExecutions() {
+        return [];
+      },
+      executeTask: vi.fn(),
+    },
     commands: { registerCommand: vi.fn(() => disposable) },
   };
 }

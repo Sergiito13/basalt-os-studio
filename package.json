@@ -1,7 +1,7 @@
 {
   "name": "basalt-os-studio",
   "displayName": "BasaltOS Studio",
-  "description": "Baseline workspace architecture for BasaltOS Studio.",
+  "description": "Workspace tools and local desktop simulator for BasaltOS Studio.",
   "version": "0.0.1",
   "private": true,
   "publisher": "Sergiito13",
@@ -35,7 +35,8 @@
     "test:host": "npm run build && node scripts/host.mjs",
     "vscode:prepublish": "npm run build",
     "package": "vsce package --no-dependencies --skip-license -o studio.vsix && node scripts/inspect.mjs",
-    "check": "npm run format:check && npm run typecheck && npm run lint && npm test && npm run package && npm audit"
+    "check": "npm run format:check && npm run typecheck && npm run lint && npm test && npm run package && npm audit",
+    "test:host:simulator": "npm run build && node scripts/host.mjs --simulator"
   },
   "devDependencies": {
     "@commitlint/cli": "^20.0.0",
@@ -85,6 +86,21 @@
           "command": "basaltStudio.refresh",
           "group": "navigation",
           "when": "view == basaltStudio.projects"
+        },
+        {
+          "command": "basaltStudio.simulator.configure",
+          "group": "simulator",
+          "when": "view == basaltStudio.projects && isWorkspaceTrusted"
+        },
+        {
+          "command": "basaltStudio.simulator.build",
+          "group": "simulator",
+          "when": "view == basaltStudio.projects && isWorkspaceTrusted"
+        },
+        {
+          "command": "basaltStudio.simulator.launch",
+          "group": "navigation@2",
+          "when": "view == basaltStudio.projects && isWorkspaceTrusted"
         }
       ]
     },
@@ -102,6 +118,49 @@
         "command": "basaltStudio.refresh",
         "category": "BasaltOS Studio",
         "icon": "$(refresh)"
+      },
+      {
+        "title": "Configure desktop simulator",
+        "command": "basaltStudio.simulator.configure",
+        "category": "BasaltOS Studio",
+        "icon": "$(tools)"
+      },
+      {
+        "title": "Build desktop simulator",
+        "command": "basaltStudio.simulator.build",
+        "category": "BasaltOS Studio",
+        "icon": "$(gear)"
+      },
+      {
+        "title": "Open desktop simulator",
+        "command": "basaltStudio.simulator.launch",
+        "category": "BasaltOS Studio",
+        "icon": "$(play)"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "basaltStudioSimulator",
+        "required": [
+          "project",
+          "operation"
+        ],
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Selected local workspace URI"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "configure",
+              "build",
+              "launch"
+            ],
+            "description": "Explicit simulator operation"
+          }
+        },
+        "when": "processExecutionSupported"
       }
     ]
   }

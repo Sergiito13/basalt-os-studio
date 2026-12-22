@@ -17,7 +17,15 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
         activitybar: [{ id: studioIds.container, title: 'BasaltOS Studio' }],
       },
       views: { [studioIds.container]: [{ id: studioIds.projects }] },
-      commands: [{ command: studioIds.refresh }],
+      taskDefinitions: [
+        { type: 'basaltStudioSimulator', required: ['project', 'operation'] },
+      ],
+      commands: [
+        { command: studioIds.refresh },
+        { command: studioIds.configureSimulator },
+        { command: studioIds.buildSimulator },
+        { command: studioIds.launchSimulator },
+      ],
     },
   });
 });

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 
 import { studioIds } from './core/studioIds';
+import { registerSimulatorCommands } from './simulator/simulatorCommands';
 import { ProjectTree } from './views/projectTree';
 import { readLocalMarker } from './workspace/localMarkers';
 import { detectProject } from './workspace/projectDetection';
@@ -20,5 +21,6 @@ export function activate(
     }),
     vscode.commands.registerCommand(studioIds.refresh, () => tree.refresh()),
     vscode.workspace.onDidChangeWorkspaceFolders(() => tree.refresh()),
+    ...registerSimulatorCommands(),
   );
 }
