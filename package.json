@@ -1,7 +1,7 @@
 {
   "name": "basalt-os-studio",
   "displayName": "BasaltOS Studio",
-  "description": "Minimal development foundation for BasaltOS Studio.",
+  "description": "Baseline workspace architecture for BasaltOS Studio.",
   "version": "0.0.1",
   "private": true,
   "publisher": "Sergiito13",
@@ -11,14 +11,19 @@
     "node": ">=22.18.0"
   },
   "main": "./dist/extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "onView:basaltStudio.projects"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false
-    }
+    },
+    "virtualWorkspaces": false
   },
   "files": [
-    "dist/extension.js"
+    "dist/**/*.js",
+    "media/basalt-studio.svg",
+    "CHANGELOG.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -57,5 +62,47 @@
     "@vscode/vsce": {
       "minimatch": "11.0.21"
     }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "title": "BasaltOS Studio",
+          "icon": "media/basalt-studio.svg",
+          "id": "basaltStudio"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "basaltStudio.projects",
+        "contents": "Open a local BasaltOS folder to get started."
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "basaltStudio.refresh",
+          "group": "navigation",
+          "when": "view == basaltStudio.projects"
+        }
+      ]
+    },
+    "views": {
+      "basaltStudio": [
+        {
+          "name": "Projects",
+          "id": "basaltStudio.projects"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "title": "Refresh projects",
+        "command": "basaltStudio.refresh",
+        "category": "BasaltOS Studio",
+        "icon": "$(refresh)"
+      }
+    ]
   }
 }
