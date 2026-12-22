@@ -2,23 +2,36 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { strFromU8, unzipSync } from 'fflate';
+
 const zip = unzipSync(readFileSync('studio.vsix'));
-const allowed = [
+const required = [
   '[Content_Types].xml',
   'extension.vsixmanifest',
   'extension/package.json',
   'extension/readme.md',
   'extension/changelog.md',
+  'extension/media/basalt-studio.svg',
   'extension/dist/extension.js',
+  'extension/dist/core/studioIds.js',
+  'extension/dist/workspace/projectDetection.js',
+  'extension/dist/workspace/localMarkers.js',
+  'extension/dist/views/projectTree.js',
 ];
 for (const path of Object.keys(zip)) {
   console.log(path);
-  assert.ok(allowed.includes(path), 'Unexpected VSIX entry: ' + path);
+  assert.ok(required.includes(path), 'Unexpected VSIX entry: ' + path);
+}
+for (const path of required) {
+  assert.ok(zip[path], 'Missing VSIX entry: ' + path);
+  if (
+    path.startsWith('extension/dist/') ||
+    path.startsWith('extension/media/')
+  ) {
+    assert.deepEqual(
+      Buffer.from(zip[path]),
+      readFileSync(path.slice('extension/'.length)),
+    );
+  }
 }
 const manifest = JSON.parse(strFromU8(zip['extension/package.json']));
 assert.equal(manifest.main, './dist/extension.js');
-assert.deepEqual(
-  Buffer.from(zip['extension/dist/extension.js']),
-  readFileSync(manifest.main),
-);
-assert.ok(zip['extension.vsixmanifest'] && zip['[Content_Types].xml']);

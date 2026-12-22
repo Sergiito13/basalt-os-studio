@@ -2,10 +2,22 @@ import { readFileSync } from 'node:fs';
 
 import { expect, it } from 'vitest';
 
-import { restrictedManifest } from './support/manifest';
+import { studioIds } from '../src/core/studioIds';
 
-it('keeps the extension dormant and disabled in untrusted workspaces', () => {
+it('declares the real sidebar and refresh command and rejects untrusted workspaces', () => {
   const manifest: unknown = JSON.parse(readFileSync('package.json', 'utf8'));
-  expect(manifest).toMatchObject(restrictedManifest);
-  expect(manifest).not.toHaveProperty('contributes');
+  expect(manifest).toMatchObject({
+    activationEvents: [`onView:${studioIds.projects}`],
+    capabilities: {
+      untrustedWorkspaces: { supported: false },
+      virtualWorkspaces: false,
+    },
+    contributes: {
+      viewsContainers: {
+        activitybar: [{ id: studioIds.container, title: 'BasaltOS Studio' }],
+      },
+      views: { [studioIds.container]: [{ id: studioIds.projects }] },
+      commands: [{ command: studioIds.refresh }],
+    },
+  });
 });
