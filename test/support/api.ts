@@ -1,5 +1,20 @@
 import { vi } from 'vitest';
 
+function makePanel() {
+  let onDispose: (() => void) | undefined;
+  return {
+    webview: { html: '' },
+    reveal: vi.fn(),
+    onDidDispose: vi.fn((callback: () => void) => {
+      onDispose = callback;
+      return { dispose: vi.fn() };
+    }),
+    dispose: vi.fn(() => onDispose?.()),
+  };
+}
+
+export const createdPanels: ReturnType<typeof makePanel>[] = [];
+
 export function editorApi() {
   const disposable = { dispose: vi.fn() };
   class EventEmitter {
@@ -23,7 +38,8 @@ export function editorApi() {
     EventEmitter,
     TreeItem,
     ThemeIcon,
-    TreeItemCollapsibleState: { None: 0 },
+    TreeItemCollapsibleState: { None: 0, Expanded: 2 },
+    ViewColumn: { One: 1 },
     Uri: {
       file: (path: string) => uri('file', path),
       parse: (path: string) => uri('remote', path),
@@ -39,6 +55,11 @@ export function editorApi() {
     },
     window: {
       createTreeView: vi.fn(() => disposable),
+      createWebviewPanel: vi.fn(() => {
+        const panel = makePanel();
+        createdPanels.push(panel);
+        return panel;
+      }),
       showWarningMessage: vi.fn(),
       showErrorMessage: vi.fn(),
       showQuickPick: vi.fn(),

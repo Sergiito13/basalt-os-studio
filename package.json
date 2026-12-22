@@ -1,7 +1,7 @@
 {
   "name": "basalt-os-studio",
   "displayName": "BasaltOS Studio",
-  "description": "Workspace tools and local desktop simulator for BasaltOS Studio.",
+  "description": "Workspace control center and local desktop simulator for BasaltOS.",
   "version": "0.0.1",
   "private": true,
   "publisher": "Sergiito13",
@@ -101,13 +101,18 @@
           "command": "basaltStudio.simulator.launch",
           "group": "navigation@2",
           "when": "view == basaltStudio.projects && isWorkspaceTrusted"
+        },
+        {
+          "command": "basaltStudio.simulator.preview",
+          "group": "navigation@3",
+          "when": "view == basaltStudio.projects && isWorkspaceTrusted"
         }
       ]
     },
     "views": {
       "basaltStudio": [
         {
-          "name": "Projects",
+          "name": "Control Center",
           "id": "basaltStudio.projects"
         }
       ]
@@ -136,6 +141,12 @@
         "command": "basaltStudio.simulator.launch",
         "category": "BasaltOS Studio",
         "icon": "$(play)"
+      },
+      {
+        "title": "Open interface preview",
+        "command": "basaltStudio.simulator.preview",
+        "category": "BasaltOS Studio",
+        "icon": "$(preview)"
       }
     ],
     "taskDefinitions": [
