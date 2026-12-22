@@ -1,0 +1,5 @@
+dist
+coverage
+.vscode-test
+package-lock.json
+report
