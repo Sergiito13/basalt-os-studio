@@ -77,6 +77,12 @@ it('starts only the fixed expected Windows artifact when it is present', async (
     expect(lastExecution().args).toEqual([]);
   }
 });
+it('blocks rebuilding while an embedded session owns the project', async () => {
+  await perform('buildBridge', () => true);
+  expect(vscode.tasks.executeTask).not.toHaveBeenCalled();
+  await perform('buildBridge');
+  expect(lastExecution().args).toContain('basalt_studio_bridge');
+});
 it('shows launch failures without retrying commands', async () => {
   vi.mocked(vscode.tasks.executeTask).mockRejectedValueOnce(
     new Error('fixture'),

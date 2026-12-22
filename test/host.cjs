@@ -67,6 +67,46 @@ exports.run = async function () {
     );
   }
   assert.ok(commands.includes('basaltStudio.simulator.preview'));
+  assert.ok(commands.includes('basaltStudio.simulator.buildBridge'));
+  const bridgeRoot = process.env.BSST_BRIDGE_HOST_ROOT;
+  if (bridgeRoot) {
+    const { planSimulator } = require('../dist/simulator/desktopSimulator.js');
+    const { BridgeSession } = require('../dist/simulator/bridgeSession.js');
+    const plan = await planSimulator(
+      bridgeRoot,
+      process.platform,
+      'launchBridge',
+    );
+    assert.equal(plan.kind, 'ready');
+    let frames = [];
+    const session = new BridgeSession(
+      () => {},
+      (frame) => frames.push(frame),
+    );
+    async function waitFrame(count) {
+      const limit = Date.now() + 5000;
+      while (frames.length < count && Date.now() < limit)
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.ok(frames.length >= count, 'Expected genuine simulator frame');
+    }
+    try {
+      session.start(plan.command, plan.cwd);
+      await waitFrame(1);
+      assert.equal(frames[0].length, 86400);
+      session.key(131);
+      await waitFrame(2);
+      assert.notEqual(frames[0], frames[1]);
+      await session.stop();
+      assert.equal(session.active, false);
+      frames = [];
+      session.start(plan.command, plan.cwd);
+      await waitFrame(1);
+      assert.equal(frames[0].length, 86400);
+    } finally {
+      await session.stop();
+    }
+    console.log('Genuine desktop bridge frame, input and restart verified.');
+  }
   const previewTabs = () =>
     vscode.window.tabGroups.all
       .flatMap((group) => group.tabs)

@@ -9,7 +9,9 @@ import {
   type SimulatorPlan,
 } from './desktopSimulator';
 
-async function recognized(folder: vscode.WorkspaceFolder): Promise<boolean> {
+export async function recognized(
+  folder: vscode.WorkspaceFolder,
+): Promise<boolean> {
   if (folder.uri.scheme !== 'file') return false;
   return (
     (await detectProject((marker) =>
@@ -18,7 +20,9 @@ async function recognized(folder: vscode.WorkspaceFolder): Promise<boolean> {
   );
 }
 
-async function selectProject(): Promise<vscode.WorkspaceFolder | undefined> {
+export async function selectProject(): Promise<
+  vscode.WorkspaceFolder | undefined
+> {
   const folders = (vscode.workspace.workspaceFolders ?? []).filter(
     (folder) => folder.uri.scheme === 'file',
   );
@@ -42,7 +46,7 @@ async function selectProject(): Promise<vscode.WorkspaceFolder | undefined> {
   return selection?.folder;
 }
 
-function stillOpen(folder: vscode.WorkspaceFolder): boolean {
+export function stillOpen(folder: vscode.WorkspaceFolder): boolean {
   return (
     vscode.workspace.isTrusted &&
     (vscode.workspace.workspaceFolders ?? []).some(
@@ -64,7 +68,7 @@ function explainUnavailable(
 const taskType = 'basaltStudioSimulator';
 const pending = new Set<string>();
 
-function busy(folder: vscode.WorkspaceFolder): boolean {
+export function busy(folder: vscode.WorkspaceFolder): boolean {
   return (
     pending.has(folder.uri.toString()) ||
     vscode.tasks.taskExecutions.some(
@@ -75,7 +79,17 @@ function busy(folder: vscode.WorkspaceFolder): boolean {
   );
 }
 
-export async function perform(operation: SimulatorOperation): Promise<void> {
+function projectBusy(
+  folder: vscode.WorkspaceFolder,
+  previewActive: (folder: vscode.WorkspaceFolder) => boolean,
+): boolean {
+  return busy(folder) || previewActive(folder);
+}
+
+export async function perform(
+  operation: SimulatorOperation,
+  previewActive: (folder: vscode.WorkspaceFolder) => boolean = () => false,
+): Promise<void> {
   if (!vscode.workspace.isTrusted) return;
   const folder = await selectProject();
   if (!folder || !stillOpen(folder) || !(await recognized(folder))) return;
@@ -89,7 +103,7 @@ export async function perform(operation: SimulatorOperation): Promise<void> {
     void vscode.window.showWarningMessage(explainUnavailable(plan));
     return;
   }
-  if (busy(folder)) {
+  if (projectBusy(folder, previewActive)) {
     void vscode.window.showWarningMessage(
       'A BasaltOS Studio simulator task is already running for this project.',
     );
@@ -115,16 +129,21 @@ export async function perform(operation: SimulatorOperation): Promise<void> {
 }
 
 /** Only user-invoked commands launch anything; VS Code owns task lifecycle. */
-export function registerSimulatorCommands(): vscode.Disposable[] {
+export function registerSimulatorCommands(
+  previewActive?: (folder: vscode.WorkspaceFolder) => boolean,
+): vscode.Disposable[] {
   return [
     vscode.commands.registerCommand(studioIds.configureSimulator, () =>
-      perform('configure'),
+      perform('configure', previewActive),
     ),
     vscode.commands.registerCommand(studioIds.buildSimulator, () =>
-      perform('build'),
+      perform('build', previewActive),
+    ),
+    vscode.commands.registerCommand(studioIds.buildBridge, () =>
+      perform('buildBridge', previewActive),
     ),
     vscode.commands.registerCommand(studioIds.launchSimulator, () =>
-      perform('launch'),
+      perform('launch', previewActive),
     ),
   ];
 }

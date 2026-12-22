@@ -22,8 +22,11 @@ export function activate(
       treeDataProvider: tree,
     }),
     vscode.commands.registerCommand(studioIds.refresh, () => tree.refresh()),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => tree.refresh()),
-    ...registerSimulatorCommands(),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      tree.refresh();
+      preview.workspaceChanged();
+    }),
+    ...registerSimulatorCommands((folder) => preview.usesProject(folder)),
     preview,
     vscode.commands.registerCommand(studioIds.previewSimulator, () =>
       preview.open(),

@@ -1,4 +1,5 @@
 // Original vector/CSS artwork. Fixed local text only; no workspace interpolation.
+import { previewScript } from './previewScript';
 const keyboard = [
   [
     'esc',
@@ -58,6 +59,23 @@ const accent: Readonly<Record<string, string>> = {
   opt: 'green',
 };
 
+function keyCode(label: string): string {
+  const controls: Readonly<Record<string, string>> = {
+    esc: '27',
+    del: '8',
+    tab: '9',
+    fn: 'fn',
+    Aa: 'shift',
+    ok: '13',
+    ctrl: 'unsupported',
+    opt: 'unsupported',
+    alt: 'unsupported',
+    space: '32',
+    '&lt;': '44',
+    '&gt;': '46',
+  };
+  return controls[label] ?? String(label.toLowerCase().charCodeAt(0));
+}
 function keyMarkup(): string {
   return keyboard
     .map(
@@ -65,20 +83,20 @@ function keyMarkup(): string {
         `<div class="key-row">${row
           .map(
             (key) =>
-              `<span class="key ${accent[key] ?? ''}"><span>${key}</span><i></i></span>`,
+              `<button disabled type="button" class="key ${accent[key] ?? ''}" data-key="${keyCode(key)}" ${key === 'fn' ? 'id="fn" aria-pressed="false"' : key === 'Aa' ? 'id="shift" aria-pressed="false"' : ''}><span>${key}</span><i></i></button>`,
           )
           .join('')}</div>`,
     )
     .join('');
 }
 
-export function previewHtml(): string {
+export function previewHtml(nonce: string): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none';">
 <title>BasaltOS Simulator</title>
 <style>
   * { box-sizing: border-box; }
@@ -94,7 +112,7 @@ export function previewHtml(): string {
   .brand strong { font-size: 5.3cqw; letter-spacing: .3cqw; }
   .brand small { margin-top: 1cqw; font-size: 1.8cqw; font-weight: 400; }
   .display { aspect-ratio: 240 / 135; background: #080808; border: 3px solid #35393c; border-radius: 5%; box-shadow: 0 0 0 2px #8f9495; display: grid; place-items: center; color: #ff922b; overflow: hidden; }
-  .display svg { width: 94%; height: auto; }
+  .display canvas { width: 100%; height: 100%; image-rendering: pixelated; outline-offset: -2px; }
   .module { aspect-ratio: 1.48; border: 3px solid #2d3438; border-radius: 6%; background: #eceeed; padding: 5%; display: grid; grid-template-columns: auto 1fr; gap: 5%; align-items: center; }
   .module strong { color: #a63d30; font-size: 3.2cqw; writing-mode: vertical-rl; transform: rotate(180deg); }
   .module small { font-size: 1.55cqw; line-height: 1.2; }
@@ -104,11 +122,13 @@ export function previewHtml(): string {
   .pins i:nth-child(4n) { background: #ce879b; }
   .keyboard { display: grid; gap: .7cqw; padding: 2% 1% 1%; }
   .key-row { display: grid; grid-template-columns: repeat(14,minmax(0,1fr)); gap: .6cqw; }
-  .key { display: grid; gap: .5cqw; text-align: center; font-size: 2cqw; font-weight: 650; min-width: 0; }
+  .key { border: 0; padding: 0; background: transparent; color: #24292c; display: grid; gap: .5cqw; text-align: center; font-size: 2cqw; font-weight: 650; min-width: 0; }
   .key span { border-radius: .2cqw; background: #f0f2f1; height: 3.2cqw; line-height: 3.2cqw; white-space: nowrap; overflow: hidden; }
   .key i { display: block; margin: 0 auto; background: linear-gradient(#343838,#141717); border: 1px solid #151818; border-radius: 40%; width: 79%; height: 2.7cqw; box-shadow: 0 1px 2px #0007; }
   .key.orange span { background: #ee7a31; color: #181818; }
   .key.blue span { background: #7ab6d3; color: #181818; }
+  .key:focus-visible { outline: 2px solid #eb7c29; }
+  .key[aria-pressed=true] span { outline: 2px solid #eb7c29; }
   .key.green span { background: #8ac8a7; color: #181818; }
   figcaption { text-align: center; margin: 24px 0 16px; color: var(--vscode-descriptionForeground); }
   .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; border-top: 1px solid var(--vscode-panel-border); padding-top: 16px; }
@@ -122,27 +142,25 @@ export function previewHtml(): string {
 <header class="toolbar"><h1>BasaltOS Simulator</h1><span class="badge">Appearance: Cardputer ADV</span></header>
 <main>
 <figure>
-<div class="device" role="img" aria-label="Illustrated Cardputer ADV with a static BasaltOS sample screen and four keyboard rows">
+<div class="device" aria-label="Interactive Cardputer ADV simulator">
 <div class="top">
 <div class="brand">CARDPUTER<strong>ADV</strong><small>Mic &middot; M5Stack</small></div>
 <div class="display">
-<svg viewBox="0 0 240 135" aria-hidden="true">
-<text x="8" y="12" font-family="monospace" font-size="8" fill="#ff922b">BasaltOS / PREVIEW</text>
-<path d="M8 16H232 M22 87L83 52L119 29L151 57L218 87H22 M69 82L119 29L103 65L125 57L151 82" stroke="#ff922b" stroke-width="2" fill="none" stroke-linejoin="round"/>
-<text x="120" y="114" text-anchor="middle" font-family="monospace" font-size="25" fill="#ff922b">BasaltOS</text>
-</svg>
+<canvas id="lcd" width="240" height="135" tabindex="0" aria-label="Live BasaltOS screen; click for keyboard input"></canvas>
 </div>
 <div class="module"><strong>STAMP</strong><small>S3A<br>ESP32-S3<br>USB<br>GPIO</small><div class="pins"><i></i><i></i><i></i><i></i><i></i></div></div>
 </div>
-<div class="keyboard" aria-hidden="true">${keyMarkup()}</div>
+<div class="keyboard" aria-label="Virtual keyboard">${keyMarkup()}</div>
 </div>
-<figcaption>Cardputer ADV &middot; 240 &times; 135 px &middot; Design preview</figcaption>
+<figcaption>Cardputer ADV &middot; 240 &times; 135 px &middot; Live simulator</figcaption>
 </figure>
-<div class="controls" aria-label="Future simulator controls">
-<button disabled>Start</button><button disabled>Stop</button><button disabled>Restart</button><button disabled>Capture</button>
+<div class="controls" aria-label="Simulator controls">
+<button type="button" data-action="start">Start</button><button type="button" data-action="stop" disabled>Stop</button><button type="button" data-action="restart" disabled>Restart</button>
+<button type="button" data-key="128" disabled aria-label="Left">←</button><button type="button" data-key="130" disabled aria-label="Up">↑</button><button type="button" data-key="131" disabled aria-label="Down">↓</button><button type="button" data-key="129" disabled aria-label="Right">→</button>
 </div>
-<p class="notice">Static interface preview. Live display, virtual keyboard and simulator controls are not connected yet. Use the Studio sidebar to configure, build or launch the existing native simulator.</p>
+<p class="notice" id="status" role="status">Stopped</p><p class="notice">Isolated RAM-only demo. Click the display for physical keyboard input. Fn + arrow labels for navigation; Fn+1/Fn+2 for help/palette. If locked, the public demo key is studio. No real PIN, device or host data is used.</p>
 </main>
+<script nonce="${nonce}">${previewScript}</script>
 </body>
 </html>`;
 }

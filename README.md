@@ -6,4 +6,6 @@ Use Node 22.18+ with npm 11.21.3 and VS Code 1.100+. Run `npm ci`, `npm run chec
 
 BSST-003: configure and build the desktop simulator from the Studio panel using the existing desktop-debug CMake preset. Open desktop simulator launches the compiled Windows graphical preview (native window) or the portable console simulator on Linux/macOS. Only explicitly invoked actions run, in a recognized trusted local workspace; CMake and Ninja must be on PATH. The console is not a graphical preview, and this phase does not embed the display in VS Code. Firmware, serial and SDK functionality will follow separately. No Marketplace release or license selected.
 
-BSST-004: the Studio sidebar is a control center, not a second file explorer. Open interface preview opens a single read-only Cardputer ADV design tab. The screen is illustrative, not live simulator output. Native simulator actions remain available separately. Firmware/device status and interactive controls are explicitly unavailable until later phases.
+BSST-005: use Configure and Build embedded simulator (requires BasaltOS desktop bridge), then Open embedded simulator and Start. The ADV screen displays the real RGB565 desktop simulator; keyboard and Start/Stop/Restart operate an isolated RAM-only demo. No real device or host data is accessed.
+
+The Studio sidebar is a control center, not a second file explorer. Firmware and physical device operations remain unavailable; the native simulator remains separately available.
