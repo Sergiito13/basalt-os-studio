@@ -1,10 +1,34 @@
+import { randomBytes } from 'node:crypto';
+
 import * as vscode from 'vscode';
 
+import { type PreviewAction, previewAction } from '../simulator/bridgeProtocol';
+import { BridgeSession, type BridgeStatus } from '../simulator/bridgeSession';
+import { planSimulator } from '../simulator/desktopSimulator';
+import {
+  busy,
+  recognized,
+  selectProject,
+  stillOpen,
+} from '../simulator/simulatorCommands';
 import { previewHtml } from './previewHtml';
 
-/** A single, script-free design preview. No simulator or device is started. */
+async function availableFolder(
+  folder: vscode.WorkspaceFolder | undefined,
+): Promise<boolean> {
+  return (
+    folder !== undefined && stillOpen(folder) && (await recognized(folder))
+  );
+}
+
+/** A single panel owns an explicit, trusted, disposable local simulator session. */
 export class SimulatorPreview implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
+  private session: BridgeSession | undefined;
+  private folder: vscode.WorkspaceFolder | undefined;
+  private latest: string | undefined;
+  private generation = 0;
+  private selecting = false;
 
   open(): void {
     if (!vscode.workspace.isTrusted) return;
@@ -16,13 +40,172 @@ export class SimulatorPreview implements vscode.Disposable {
       'basaltStudio.simulatorPreview',
       'BasaltOS Simulator',
       vscode.ViewColumn.One,
-      { enableScripts: false, localResourceRoots: [] },
+      { enableScripts: true, localResourceRoots: [] },
     );
     this.panel = panel;
-    panel.webview.html = previewHtml();
-    panel.onDidDispose(() => {
-      this.panel = undefined;
+    let posting = false;
+    const session = new BridgeSession(
+      (status) => {
+        if (this.session !== session) return;
+        if (status !== 'running') this.latest = undefined;
+        this.sendStatus(status);
+      },
+      (frame) => {
+        if (this.session !== session) return;
+        this.latest = frame;
+        if (panel.visible && !posting) {
+          posting = true;
+          void panel.webview.postMessage({ type: 'frame', frame }).then(
+            () => {
+              posting = false;
+            },
+            () => {
+              posting = false;
+            },
+          );
+        }
+      },
+    );
+    this.session = session;
+    panel.webview.html = previewHtml(randomBytes(16).toString('hex'));
+    panel.webview.onDidReceiveMessage((value: unknown) => {
+      const action = previewAction(value);
+      if (action)
+        void this.handle(action).catch(() => this.sendStatus('error'));
     });
+    panel.onDidChangeViewState(() => session.setVisible(panel.visible));
+    panel.onDidDispose(() => {
+      this.generation++;
+      this.selecting = false;
+      this.panel = undefined;
+      this.session = undefined;
+      this.folder = undefined;
+      this.latest = undefined;
+      void session.stop();
+    });
+  }
+
+  private sendStatus(status: BridgeStatus): void {
+    void this.panel?.webview.postMessage({ type: 'status', status });
+  }
+
+  /** Revalidate a stable folder and build on every explicit start/restart. */
+  private async prepare(
+    preferred: vscode.WorkspaceFolder | undefined,
+    token: number,
+  ) {
+    const folder = preferred ?? (await selectProject());
+    if (token !== this.generation) return undefined;
+    const valid = await availableFolder(folder);
+    if (token !== this.generation) return undefined;
+    if (!folder || !valid) {
+      this.sendStatus('stopped');
+      return undefined;
+    }
+    const plan = await planSimulator(
+      folder.uri.fsPath,
+      process.platform,
+      'launchBridge',
+    );
+    if (token !== this.generation) return undefined;
+    if (!stillOpen(folder) || busy(folder) || plan.kind !== 'ready') {
+      void vscode.window.showWarningMessage(
+        'Stop any simulator task, then Configure and Build embedded simulator (requires BasaltOS Studio bridge).',
+      );
+      this.sendStatus('error');
+      return undefined;
+    }
+    return { folder, plan };
+  }
+
+  private async start(preferred?: vscode.WorkspaceFolder): Promise<void> {
+    const session = this.session;
+    if (
+      !session ||
+      this.selecting ||
+      session.active ||
+      !vscode.workspace.isTrusted
+    )
+      return;
+    this.selecting = true;
+    const token = ++this.generation;
+    this.sendStatus('starting');
+    try {
+      const prepared = await this.prepare(preferred, token);
+      if (!prepared || token !== this.generation || !stillOpen(prepared.folder))
+        return;
+      this.folder = prepared.folder;
+      session.start(prepared.plan.command, prepared.plan.cwd);
+    } finally {
+      if (token === this.generation) this.selecting = false;
+    }
+  }
+
+  private resync(session: BridgeSession): void {
+    this.sendStatus(this.selecting ? 'starting' : session.state);
+    if (this.latest)
+      void this.panel?.webview.postMessage({
+        type: 'frame',
+        frame: this.latest,
+      });
+  }
+
+  private async stop(session: BridgeSession): Promise<void> {
+    this.generation++;
+    this.selecting = false;
+    await session.stop();
+    if (this.session === session) this.sendStatus(session.state);
+  }
+
+  private async restart(session: BridgeSession): Promise<void> {
+    if (session.state !== 'running') return;
+    const token = ++this.generation;
+    const folder = this.folder;
+    await session.stop();
+    if (token === this.generation && this.session === session)
+      await this.start(folder);
+  }
+
+  private key(session: BridgeSession, code: number): void {
+    if (this.folder && stillOpen(this.folder)) session.key(code);
+  }
+
+  private async handle(action: PreviewAction): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    switch (action.type) {
+      case 'ready':
+        this.resync(session);
+        break;
+      case 'start':
+        await this.start();
+        break;
+      case 'stop':
+        await this.stop(session);
+        break;
+      case 'restart':
+        await this.restart(session);
+        break;
+      case 'key':
+        this.key(session, action.code);
+        break;
+    }
+  }
+
+  workspaceChanged(): void {
+    if (this.folder && !stillOpen(this.folder)) {
+      this.generation++;
+      this.selecting = false;
+      this.folder = undefined;
+      void this.session?.stop();
+    }
+  }
+
+  usesProject(folder: vscode.WorkspaceFolder): boolean {
+    return (
+      this.session?.active === true &&
+      this.folder?.uri.toString() === folder.uri.toString()
+    );
   }
 
   dispose(): void {

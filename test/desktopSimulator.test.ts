@@ -28,6 +28,10 @@ it('plans fixed configure and target-specific build without shell arguments', as
     args: ['--preset', 'desktop-debug'],
   });
   const prefix = ['--build', '--preset', 'desktop-debug', '--target'];
+  expect(await planSimulator(root, 'win32', 'buildBridge')).toMatchObject({
+    command: 'cmake',
+    args: [...prefix, 'basalt_studio_bridge'],
+  });
   expect(await planSimulator(root, 'win32', 'build')).toMatchObject({
     command: 'cmake',
     args: [...prefix, 'basalt_preview'],
@@ -84,6 +88,9 @@ it('requires executable mode for the portable console target', async () => {
   await mkdir(dir, { recursive: true });
   const binary = join(dir, 'basalt_simulator');
   await writeFile(binary, 'synthetic fixture');
+  expect(await planSimulator(root, 'linux', 'launchBridge')).toEqual({
+    kind: 'missing',
+  });
   if (process.platform !== 'win32') {
     await chmod(binary, 0o644);
     expect(await planSimulator(root, 'linux', 'launch')).toEqual({

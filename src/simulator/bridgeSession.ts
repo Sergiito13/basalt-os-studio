@@ -1,0 +1,165 @@
+import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
+
+import { FrameReader, isKey } from './bridgeProtocol';
+
+export type BridgeStatus =
+  'stopped' | 'starting' | 'running' | 'stopping' | 'error';
+type Launch = (command: string, cwd: string) => ChildProcessWithoutNullStreams;
+
+export function spawnBridge(
+  command: string,
+  cwd: string,
+): ChildProcessWithoutNullStreams {
+  return spawn(command, [], {
+    cwd,
+    shell: false,
+    windowsHide: true,
+    stdio: 'pipe',
+  });
+}
+
+/** Owns exactly one local bridge process. One request may be outstanding. */
+export class BridgeSession {
+  private child: ChildProcessWithoutNullStreams | undefined;
+  private closed: Promise<void> = Promise.resolve();
+  private reader = new FrameReader();
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private deadline: ReturnType<typeof setTimeout> | undefined;
+  private awaiting = false;
+  private readonly queue: number[] = [];
+  private visible = true;
+  private current: BridgeStatus = 'stopped';
+
+  constructor(
+    private readonly status: (status: BridgeStatus) => void,
+    private readonly frame: (frame: string) => void,
+    private readonly launch: Launch = spawnBridge,
+  ) {}
+
+  get state(): BridgeStatus {
+    return this.current;
+  }
+  get active(): boolean {
+    return this.child !== undefined;
+  }
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+  }
+
+  private change(status: BridgeStatus): void {
+    this.current = status;
+    this.status(status);
+  }
+
+  start(command: string, cwd: string): void {
+    if (this.child) return;
+    this.reader = new FrameReader();
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      child = this.launch(command, cwd);
+    } catch {
+      this.change('error');
+      return;
+    }
+    this.child = child;
+    this.change('starting');
+    this.closed = new Promise((resolve) => {
+      child.once('close', (code) => {
+        this.clear();
+        this.child = undefined;
+        if (this.current !== 'error')
+          this.change(
+            this.current === 'stopping' || code === 0 ? 'stopped' : 'error',
+          );
+        resolve();
+      });
+    });
+    child.on('error', () => this.fail());
+    child.stdin.on('error', () => this.fail());
+    child.stderr.resume(); // Deliberately discard external output; never surface paths or logs.
+    child.stdout.on('data', (data: Buffer) => this.receive(data));
+    this.waitFrame();
+    this.timer = setInterval(() => {
+      if (
+        this.visible &&
+        this.current === 'running' &&
+        !this.awaiting &&
+        !this.queue.length
+      )
+        this.request(1);
+    }, 250);
+  }
+
+  key(code: number): void {
+    if (
+      !isKey(code) ||
+      this.current !== 'running' ||
+      !this.visible ||
+      this.queue.length >= 16
+    )
+      return;
+    this.queue.push(code);
+    this.drain();
+  }
+
+  stop(): Promise<void> {
+    if (!this.child) return this.closed;
+    if (this.current !== 'stopping' && this.current !== 'error') {
+      this.change('stopping');
+      this.clear();
+      this.child.kill();
+    }
+    return this.closed;
+  }
+
+  private clear(): void {
+    clearInterval(this.timer);
+    clearTimeout(this.deadline);
+    this.queue.length = 0;
+    this.awaiting = false;
+  }
+
+  private fail(): void {
+    if (!this.child || this.current === 'stopping' || this.current === 'error')
+      return;
+    this.change('error');
+    this.clear();
+    this.child.kill();
+  }
+
+  private waitFrame(): void {
+    this.awaiting = true;
+    this.deadline = setTimeout(() => this.fail(), 5000);
+  }
+
+  private receive(data: Buffer): void {
+    if (this.current === 'stopping' || this.current === 'error') return;
+    if (!this.awaiting) {
+      this.fail();
+      return;
+    }
+    try {
+      const frame = this.reader.push(data);
+      if (frame === undefined) return;
+      clearTimeout(this.deadline);
+      this.awaiting = false;
+      if (this.current === 'starting') this.change('running');
+      this.frame(frame);
+      this.drain();
+    } catch {
+      this.fail();
+    }
+  }
+
+  private request(code: number): void {
+    if (!this.child || this.awaiting) return;
+    this.waitFrame();
+    this.child.stdin.write(Buffer.from([code]));
+  }
+
+  private drain(): void {
+    if (this.awaiting || this.current !== 'running') return;
+    const next = this.queue.shift();
+    if (next !== undefined) this.request(next);
+  }
+}

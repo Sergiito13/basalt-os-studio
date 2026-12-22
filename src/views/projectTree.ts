@@ -72,8 +72,9 @@ export class ProjectTree
         return [
           entry('Configure', 'tools', studioIds.configureSimulator),
           entry('Build', 'gear', studioIds.buildSimulator),
+          entry('Build embedded simulator', 'gear', studioIds.buildBridge),
           entry(
-            'Open interface preview',
+            'Open embedded simulator',
             'preview',
             studioIds.previewSimulator,
           ),

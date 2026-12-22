@@ -2,8 +2,19 @@ import { vi } from 'vitest';
 
 function makePanel() {
   let onDispose: (() => void) | undefined;
+  let onMessage: ((message: unknown) => void) | undefined;
   return {
-    webview: { html: '' },
+    visible: true,
+    webview: {
+      html: '',
+      postMessage: vi.fn(() => Promise.resolve(true)),
+      onDidReceiveMessage: vi.fn((callback: (message: unknown) => void) => {
+        onMessage = callback;
+        return { dispose: vi.fn() };
+      }),
+    },
+    onDidChangeViewState: vi.fn(() => ({ dispose: vi.fn() })),
+    message: (value: unknown) => onMessage?.(value),
     reveal: vi.fn(),
     onDidDispose: vi.fn((callback: () => void) => {
       onDispose = callback;

@@ -1,7 +1,8 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
-export type SimulatorOperation = 'configure' | 'build' | 'launch';
+export type SimulatorOperation =
+  'configure' | 'build' | 'launch' | 'buildBridge';
 export type SimulatorPlan =
   | {
       kind: 'ready';
@@ -70,7 +71,11 @@ async function executable(
       args: [],
       cwd: root,
       label:
-        platform === 'win32' ? 'Open Windows preview' : 'Run console simulator',
+        name === 'basalt_studio_bridge'
+          ? 'Embedded simulator bridge'
+          : platform === 'win32'
+            ? 'Open Windows preview'
+            : 'Run console simulator',
     };
   } catch (error) {
     return {
@@ -82,21 +87,34 @@ async function executable(
   }
 }
 
+function bridgeOperation(
+  operation: SimulatorOperation | 'launchBridge',
+): boolean {
+  return operation === 'launchBridge' || operation === 'buildBridge';
+}
+function launchOperation(
+  operation: SimulatorOperation | 'launchBridge',
+): boolean {
+  return operation === 'launch' || operation === 'launchBridge';
+}
+
 /** Inputs are a local, explicitly chosen project and an enumerated operation. */
 export async function planSimulator(
   root: string,
   platform: string,
-  operation: SimulatorOperation,
+  operation: SimulatorOperation | 'launchBridge',
 ): Promise<SimulatorPlan> {
-  const name = target(platform);
-  if (!name) return { kind: 'unsupported' };
+  const native = target(platform);
+  if (!native) return { kind: 'unsupported' };
+  const name = bridgeOperation(operation) ? 'basalt_studio_bridge' : native;
   if (!isAbsolute(root)) return { kind: 'unavailable' };
   try {
     const entry = await lstat(root);
     if (!entry.isDirectory() || entry.isSymbolicLink())
       return { kind: 'unavailable' };
     const cwd = await realpath(root);
-    if (operation === 'launch') return await executable(cwd, platform, name);
+    if (launchOperation(operation))
+      return await executable(cwd, platform, name);
     if (operation === 'configure')
       return {
         kind: 'ready',
@@ -110,7 +128,10 @@ export async function planSimulator(
       command: 'cmake',
       args: ['--build', '--preset', 'desktop-debug', '--target', name],
       cwd,
-      label: 'Build desktop simulator',
+      label:
+        operation === 'buildBridge'
+          ? 'Build embedded simulator'
+          : 'Build desktop simulator',
     };
   } catch {
     return { kind: 'unavailable' };

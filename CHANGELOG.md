@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- BSST-005 - real local RGB565 simulator bridge, virtual and physical keyboard input, and managed Start/Stop/Restart controls.
+
 - BSST-004 - native Studio control center and script-free, responsive Cardputer ADV design preview.
 
 - BSST-003 - configure, build and launch the trusted local desktop simulator through VS Code tasks.

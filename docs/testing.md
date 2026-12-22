@@ -8,4 +8,6 @@ BSST-002 enforces 80% minimum coverage for statements, functions, branches and l
 
 BSST-004 tests group/action mapping, disabled placeholders, static preview markup and script-free panel lifecycle; the real host verifies opening twice creates only one webview tab.
 
+BSST-005 tests bounded frame parsing, key message validation, real synthetic child lifecycle, trust/selection and webview registration. For a real local bridge smoke in the VS Code test host, set BSST_BRIDGE_HOST_ROOT to the built trusted BasaltOS checkout before npm run test:host. This verifies genuine frame change and process stop/restart; it is not physical validation.
+
 Optional local end-to-end task smoke: with CMake, Ninja and a C++ compiler on PATH, run "npm run test:host:simulator". It uses a disposable, inert CMake fixture in the isolated development host to configure, build and launch through actual VS Code tasks. It does not open the real BasaltOS preview or touch its credentials, and does not change the normal CI host test.

@@ -8,4 +8,6 @@ BSST-003 separates simulator planning and VS Code task registration. The planner
 
 BSST-004 adds a native grouped tree (project recognition, simulator actions, and visibly unavailable firmware/device features) and a single script-free webview. A fixed HTML/CSS illustration keeps the display at 240:135 and models four keyboard rows. No workspace data is interpolated, no scripts/resources or messages are enabled, and opening this view launches no process. The panel is revealed on repeated commands and disposed with the extension. Live rendering/input, appearance switching and hardware detection remain future phases.
 
+BSST-005 launches a fixed validated local bridge only after explicit Start. A nonce-restricted webview receives bounded RGB565 frames over a single stdio child process. One in-flight request, a bounded input queue and a five-second frame timeout avoid unbounded buffering; hidden panels stop ticks, closed panels terminate the child. No external resources, shell invocation, host credential store or hardware access. The native simulator remains distinct.
+
 See [ADR 001](adr/001-runtime.md).

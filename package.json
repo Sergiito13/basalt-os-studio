@@ -143,10 +143,16 @@
         "icon": "$(play)"
       },
       {
-        "title": "Open interface preview",
+        "title": "Open embedded simulator",
         "command": "basaltStudio.simulator.preview",
         "category": "BasaltOS Studio",
         "icon": "$(preview)"
+      },
+      {
+        "title": "Build embedded simulator",
+        "command": "basaltStudio.simulator.buildBridge",
+        "category": "BasaltOS Studio",
+        "icon": "$(gear)"
       }
     ],
     "taskDefinitions": [
@@ -166,7 +172,8 @@
             "enum": [
               "configure",
               "build",
-              "launch"
+              "launch",
+              "buildBridge"
             ],
             "description": "Explicit simulator operation"
           }

@@ -54,6 +54,7 @@ it('groups projects and exposes only actual simulator commands', async () => {
   ).toEqual([
     studioIds.configureSimulator,
     studioIds.buildSimulator,
+    studioIds.buildBridge,
     studioIds.previewSimulator,
     studioIds.launchSimulator,
   ]);

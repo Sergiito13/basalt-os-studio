@@ -36,7 +36,12 @@ try {
     version: '1.100.0',
     extensionDevelopmentPath: resolve('.'),
     extensionTestsPath: resolve('test/host.cjs'),
-    extensionTestsEnv: fixture ? { BSST_TASK_HOST_FIXTURE: fixture } : {},
+    extensionTestsEnv: {
+      ...(fixture ? { BSST_TASK_HOST_FIXTURE: fixture } : {}),
+      ...(process.env.BSST_BRIDGE_HOST_ROOT
+        ? { BSST_BRIDGE_HOST_ROOT: process.env.BSST_BRIDGE_HOST_ROOT }
+        : {}),
+    },
     launchArgs: [
       ...(fixture ? [fixture, '--disable-workspace-trust'] : []),
       '--disable-extensions',
