@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import * as vscode from 'vscode';
 
+import { type Appearance, type AppearancePreference } from '../core/appearance';
 import { type PreviewAction, previewAction } from '../simulator/bridgeProtocol';
 import { BridgeSession, type BridgeStatus } from '../simulator/bridgeSession';
 import { planSimulator } from '../simulator/desktopSimulator';
@@ -29,6 +30,8 @@ export class SimulatorPreview implements vscode.Disposable {
   private latest: string | undefined;
   private generation = 0;
   private selecting = false;
+
+  constructor(private readonly appearance: AppearancePreference) {}
 
   open(): void {
     if (!vscode.workspace.isTrusted) return;
@@ -67,7 +70,10 @@ export class SimulatorPreview implements vscode.Disposable {
       },
     );
     this.session = session;
-    panel.webview.html = previewHtml(randomBytes(16).toString('hex'));
+    panel.webview.html = previewHtml(
+      randomBytes(16).toString('hex'),
+      this.appearance.value,
+    );
     panel.webview.onDidReceiveMessage((value: unknown) => {
       const action = previewAction(value);
       if (action)
@@ -142,6 +148,10 @@ export class SimulatorPreview implements vscode.Disposable {
   }
 
   private resync(session: BridgeSession): void {
+    void this.panel?.webview.postMessage({
+      type: 'appearance',
+      appearance: this.appearance.value,
+    });
     this.sendStatus(this.selecting ? 'starting' : session.state);
     if (this.latest)
       void this.panel?.webview.postMessage({
@@ -170,6 +180,16 @@ export class SimulatorPreview implements vscode.Disposable {
     if (this.folder && stillOpen(this.folder)) session.key(code);
   }
 
+  private async changeAppearance(value: Appearance): Promise<void> {
+    try {
+      await this.appearance.set(value);
+    } catch {
+      void vscode.window.showWarningMessage(
+        'Simulator appearance could not be saved. The current appearance remains active.',
+      );
+    }
+  }
+
   private async handle(action: PreviewAction): Promise<void> {
     const session = this.session;
     if (!session) return;
@@ -188,6 +208,9 @@ export class SimulatorPreview implements vscode.Disposable {
         break;
       case 'key':
         this.key(session, action.code);
+        break;
+      case 'appearance':
+        await this.changeAppearance(action.appearance);
         break;
     }
   }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- BSST-006 - four persistent simulator appearance modes without restarting or changing the embedded simulation.
+
 - BSST-005 - real local RGB565 simulator bridge, virtual and physical keyboard input, and managed Start/Stop/Restart controls.
 
 - BSST-004 - native Studio control center and script-free, responsive Cardputer ADV design preview.

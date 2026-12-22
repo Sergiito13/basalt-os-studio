@@ -40,7 +40,15 @@ it('validates message shapes and only accepts enumerated input', () => {
     expect(isKey(code)).toBe(true);
     expect(previewAction({ type: 'key', code })).toEqual({ type: 'key', code });
   }
+  for (const appearance of ['adv', 'classic', 'zero', 'screen'])
+    expect(previewAction({ type: 'appearance', appearance })).toEqual({
+      type: 'appearance',
+      appearance,
+    });
   for (const value of [
+    { type: 'appearance', appearance: '__proto__' },
+    { type: 'appearance', appearance: 'zero', path: 'x' },
+    { type: 'appearance', appearance: 5 },
     null,
     1,
     {},

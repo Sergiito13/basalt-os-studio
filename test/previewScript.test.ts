@@ -26,6 +26,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   };
   const canvas = { ...button({}), focus: vi.fn(), getContext: () => ctx };
   const status = { textContent: '' };
+  const selector = { ...button({}), value: 'adv' },
+    device = { dataset: { appearance: 'adv' } },
+    caption = { textContent: '' };
   const start = button({ action: 'start' }),
     stop = button({ action: 'stop' }),
     restart = button({ action: 'restart' });
@@ -38,6 +41,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   const elements = new Map<string, unknown>([
     ['lcd', canvas],
     ['status', status],
+    ['appearance', selector],
+    ['device', device],
+    ['skin-caption', caption],
     ['shift', shift],
     ['fn', fn],
   ]);
@@ -71,6 +77,32 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
   ]);
   expect(ctx.putImageData).toHaveBeenCalledWith(image, 0, 0);
+  const before = ctx.clearRect.mock.calls.length;
+  const drawn = ctx.putImageData.mock.calls.length;
+  const sent = messages.mock.calls.length;
+  for (const skin of ['classic', 'zero', 'screen', 'adv']) {
+    selector.value = skin;
+    selector.listeners.get('change')?.({});
+    expect(device.dataset.appearance).toBe(skin);
+    expect(messages).toHaveBeenCalledWith({
+      type: 'appearance',
+      appearance: skin,
+    });
+    expect(stop.disabled).toBe(false);
+    expect(down.disabled).toBe(false);
+  }
+  expect(messages.mock.calls.slice(sent)).toEqual(
+    ['classic', 'zero', 'screen', 'adv'].map((appearance) => [
+      { type: 'appearance', appearance },
+    ]),
+  );
+  expect(ctx.clearRect).toHaveBeenCalledTimes(before);
+  expect(ctx.putImageData).toHaveBeenCalledTimes(drawn);
+  emit({ type: 'appearance', appearance: 'zero' });
+  expect(selector.value).toBe('zero');
+  expect(caption.textContent).toContain('Cardputer Zero');
+  emit({ type: 'appearance', appearance: '__proto__' });
+  expect(selector.value).toBe('zero');
   shift.listeners.get('click')?.({});
   letter.listeners.get('click')?.({});
   expect(messages).toHaveBeenCalledWith({ type: 'key', code: 65 });
