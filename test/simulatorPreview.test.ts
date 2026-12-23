@@ -190,3 +190,22 @@ it('does not open when the workspace is untrusted', () => {
   new SimulatorPreview(makePreference()).open();
   expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
 });
+
+it('renders individual physical legends and the original Fn navigation positions', () => {
+  const html = previewHtml('fixture');
+  const expected = [
+    ['49', '<b>1</b><em>!</em>'],
+    ['59', '<b>;</b><em>:</em><s aria-hidden="true">▲</s>'],
+    ['44', '<b>,</b><em>&lt;</em><s aria-hidden="true">◀</s>'],
+    ['46', '<b>.</b><em>&gt;</em><s aria-hidden="true">▼</s>'],
+    ['47', '<b>/</b><em>?</em><s aria-hidden="true">▶</s>'],
+  ];
+  for (const [code, legend] of expected) {
+    expect(html).toContain(
+      `data-key="${code}" ><span class="legend">${legend}</span>`,
+    );
+  }
+  expect(html).toContain('class="stamp-adv">S3A');
+  expect(html).toContain('class="stamp-classic">S3');
+  expect(html.match(/class="legend"/g)).toHaveLength(56);
+});

@@ -82,6 +82,38 @@ function keyCode(label: string): string {
   };
   return controls[label] ?? String(label.toLowerCase().charCodeAt(0));
 }
+
+const legends: Readonly<Record<string, readonly [string, string?, string?]>> = {
+  esc: ['esc', '~'],
+  '1!': ['1', '!'],
+  '2@': ['2', '@'],
+  '3#': ['3', '#'],
+  '4$': ['4', '$'],
+  '5%': ['5', '%'],
+  '6^': ['6', '^'],
+  '7&': ['7', '&amp;'],
+  '8*': ['8', '*'],
+  '9(': ['9', '('],
+  '0)': ['0', ')'],
+  '-_': ['_', '-'],
+  '=+': ['=', '+'],
+  del: ['del', '⬅'],
+  '[{': ['[', '{'],
+  ']}': [']', '}'],
+  '\\': ['&#92;', '|'],
+  ';:': [';', ':', '▲'],
+  "'&quot;": ["'", '&quot;'],
+  ok: ['ok', '↵'],
+  '&lt;': [',', '&lt;', '◀'],
+  '&gt;': ['.', '&gt;', '▼'],
+  '/?': ['/', '?', '▶'],
+  space: ['␣'],
+};
+function legendMarkup(key: string): string {
+  const [main, alternate, direction] = legends[key] ?? [key];
+  return `<span class="legend"><b>${main}</b>${alternate ? `<em>${alternate}</em>` : ''}${direction ? `<s aria-hidden="true">${direction}</s>` : ''}</span>`;
+}
+
 function keyMarkup(): string {
   return keyboard
     .map(
@@ -89,7 +121,7 @@ function keyMarkup(): string {
         `<div class="key-row">${row
           .map(
             (key) =>
-              `<button disabled type="button" class="key ${accent[key] ?? ''}" data-key="${keyCode(key)}" ${key === 'fn' ? 'id="fn" aria-pressed="false"' : key === 'Aa' ? 'id="shift" aria-pressed="false"' : ''}><span>${key}</span><i></i></button>`,
+              `<button disabled type="button" class="key ${accent[key] ?? ''}" data-key="${keyCode(key)}" ${key === 'fn' ? 'id="fn" aria-pressed="false"' : key === 'Aa' ? 'id="shift" aria-pressed="false"' : ''}>${legendMarkup(key)}<i aria-hidden="true"></i></button>`,
           )
           .join('')}</div>`,
     )
@@ -160,11 +192,11 @@ export function previewHtml(
 <figure>
 <div class="device" id="device" data-appearance="${appearance}" aria-label="Interactive BasaltOS simulator">
 <div class="top">
-<div class="brand"><div class="brand-adv">CARDPUTER<strong>ADV</strong><small>Mic &middot; M5Stack</small></div><div class="brand-classic"><b>CARD</b><strong>COMPUTER</strong><small>Mic &middot; M5Stack</small></div><div class="brand-zero"><span>CARDPUTER</span><strong>ZERO</strong><small>ESC HOME</small></div></div>
+<div class="brand"><div class="brand-adv">CARDPUTER<strong>ADV</strong><small></small></div><div class="brand-classic"><b>CARD</b><strong>COMPUTER</strong><small>Mic &middot; Data / Clk</small></div><div class="brand-zero"><span>CARDPUTER</span><strong>ZERO</strong><small>ESC HOME</small></div><i class="mic-mark" aria-hidden="true"></i></div>
 <div class="display">
 <canvas id="lcd" width="240" height="135" tabindex="0" aria-label="Live BasaltOS screen; click for keyboard input"></canvas>
 </div>
-<div class="module"><strong class="stamp-detail">STAMP</strong><small class="stamp-detail">S3A<br>ESP32-S3<br>USB<br>GPIO</small><div class="pins stamp-detail"><i></i><i></i><i></i><i></i><i></i></div><div class="zero-power"><b>POWER</b><i aria-hidden="true"></i><small>USB-C</small><span>CHG &middot; LOCK</span></div></div>
+<div class="emboss" aria-hidden="true">M5</div><div class="module"><strong class="stamp-detail">STAMP <em class="stamp-adv">S3A</em><em class="stamp-classic">S3</em></strong><small class="stamp-detail">S3A<br>ESP32-S3<br>USB<br>GPIO</small><div class="stamp-print" aria-hidden="true"><em>ESP32-S3</em><b>3D ANT</b><small>BTN</small><span>M5</span><b>USB</b><span>GPIO</span><span>ADC</span><small>RST</small></div><div class="pins stamp-detail" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="zero-power"><b>POWER</b><i aria-hidden="true"></i><small>USB-C</small><span>CHG &middot; LOCK</span></div></div><i class="screw screw-left" aria-hidden="true">✦</i><i class="screw screw-right" aria-hidden="true">✦</i><i class="mic-slots" aria-hidden="true"></i>
 </div>
 <div class="keyboard" aria-label="Virtual keyboard">${keyMarkup()}</div>
 </div>
