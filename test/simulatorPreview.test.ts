@@ -102,6 +102,21 @@ it('switches while running without start, stop, restart or rebuilding the webvie
   reopened.dispose();
 });
 
+function assertResourceScope(
+  call: Parameters<typeof vscode.window.createWebviewPanel> | undefined,
+) {
+  expect(call?.slice(0, 3)).toEqual([
+    'basaltStudio.simulatorPreview',
+    'BasaltOS Simulator',
+    vscode.ViewColumn.One,
+  ]);
+  expect(call?.[3]?.enableScripts).toBe(true);
+  expect(call?.[3]?.localResourceRoots?.map((root) => root.fsPath)).toEqual([
+    join(__dirname, '../media'),
+    join(__dirname, '../src/views'),
+  ]);
+}
+
 it('opens one panel, never auto-starts, reveals it and reopens after disposal', async () => {
   const start = vi
     .spyOn(BridgeSession.prototype, 'start')
@@ -109,12 +124,7 @@ it('opens one panel, never auto-starts, reveals it and reopens after disposal', 
   const preview = new SimulatorPreview(makePreference());
   preview.open();
   const create = vi.mocked(vscode.window.createWebviewPanel);
-  expect(create).toHaveBeenCalledWith(
-    'basaltStudio.simulatorPreview',
-    'BasaltOS Simulator',
-    vscode.ViewColumn.One,
-    { enableScripts: true, localResourceRoots: [] },
-  );
+  assertResourceScope(create.mock.calls[0]);
   const first = createdPanels[0];
   expect(first?.webview.html).toContain('nonce-');
   first?.message({ type: 'ready' });

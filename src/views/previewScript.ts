@@ -13,7 +13,7 @@ let zoom = '1';
 function mirror() {
   if (zoom !== '1') zoomContext.drawImage(canvas,0,0);
 }
-function focusLCD() { (zoom === '1' ? canvas : zoomCanvas).focus(); }
+function focusLCD() { const scene = document.getElementById('adv3d'); const host = document.getElementById('adv3d-host'); const active = scene && !scene.hidden && host?.dataset.ready === 'true' ? host.querySelector('canvas') : canvas; (zoom === '1' ? active : zoomCanvas)?.focus(); }
 function setZoom(value, focus = false) {
   if (!['1','2','3','4'].includes(value)) value = '1';
   zoom = value; zoomSelector.value = value; zoomPanel.dataset.zoom = value;
@@ -32,12 +32,15 @@ const skinNames = ${JSON.stringify(appearances)};
 function appearance(value) {
   if (typeof value !== 'string' || !Object.hasOwn(skinNames,value)) return false;
   device.dataset.appearance = value; selector.value = value;
+  const scene = document.getElementById('adv3d'); if (scene) scene.hidden = value !== 'adv';
+  const toggle = document.getElementById('adv3d-toggle'); if (toggle) { toggle.hidden = value !== 'adv'; toggle.textContent = 'Flat view'; }
   caption.textContent = skinNames[value]+' - 240 x 135 px - Live simulator';
   return true;
 }
 selector.addEventListener('change', () => {
   if (appearance(selector.value)) api.postMessage({type:'appearance',appearance:selector.value});
 });
+document.getElementById('adv3d-toggle')?.addEventListener('click', () => { const scene = document.getElementById('adv3d'); const toggle = document.getElementById('adv3d-toggle'); if (!scene || !toggle) return; scene.hidden = !scene.hidden; toggle.textContent = scene.hidden ? '3D view' : 'Flat view'; });
 const controls = [...document.querySelectorAll('[data-action]')];
 const keys = [...document.querySelectorAll('[data-key]')];
 let running = false, shift = false, fn = false;
@@ -106,6 +109,7 @@ function keyDown(event) {
 }
 canvas.addEventListener('keydown', keyDown);
 zoomCanvas.addEventListener('keydown', keyDown);
+document.getElementById('adv3d-host')?.addEventListener('keydown', keyDown);
 window.addEventListener('message', ({data}) => {
   if (data?.type === 'appearance') appearance(data.appearance);
   if (data?.type === 'status') state(data.status);

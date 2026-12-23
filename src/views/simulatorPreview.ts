@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 
 import * as vscode from 'vscode';
 
@@ -43,7 +44,13 @@ export class SimulatorPreview implements vscode.Disposable {
       'basaltStudio.simulatorPreview',
       'BasaltOS Simulator',
       vscode.ViewColumn.One,
-      { enableScripts: true, localResourceRoots: [] },
+      {
+        enableScripts: true,
+        localResourceRoots: [
+          vscode.Uri.file(join(__dirname, '../../media')),
+          vscode.Uri.file(__dirname),
+        ],
+      },
     );
     this.panel = panel;
     let posting = false;
@@ -73,6 +80,17 @@ export class SimulatorPreview implements vscode.Disposable {
     panel.webview.html = previewHtml(
       randomBytes(16).toString('hex'),
       this.appearance.value,
+      {
+        script: panel.webview
+          .asWebviewUri(vscode.Uri.file(join(__dirname, 'advScene.js')))
+          .toString(),
+        model: panel.webview
+          .asWebviewUri(
+            vscode.Uri.file(join(__dirname, '../../media/cardputer-adv.stl')),
+          )
+          .toString(),
+        source: panel.webview.cspSource,
+      },
     );
     panel.webview.onDidReceiveMessage((value: unknown) => {
       const action = previewAction(value);

@@ -17,3 +17,5 @@ BSST-007 runs host build/CTest and Cardputer ADV firmware through fixed ProcessE
 See [ADR 001](adr/001-runtime.md).
 
 BSST-008 uses original CSS artwork informed by the manufacturer Cardputer-ADV frontal reference and the classic Cardputer shape; physical legends, casing and module details remain cosmetic and share the existing 56 key controls. The printed secondary legends do not imply full hardware or modifier emulation.
+
+The ADV preview also includes an experimental local WebGL scene based on the manufacturer's MIT-licensed CAD (see media/cardputer-adv.LICENSE.txt). The deterministic extractor retains the 67,756 assembled triangles, sorted into six solids for materials. The three-dimensional viewport uses the existing live LCD canvas and 56 virtual key controls; the flat preview remains available. The scene uses original, simplified decals and does not model electrical hardware or peripheral behavior. Orbit input and frame updates render on demand; no external web assets or physical devices are used.
