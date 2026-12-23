@@ -92,112 +92,134 @@ export function plane(width: number, height: number, texture: CanvasTexture) {
   );
 }
 function brand(ctx: CanvasRenderingContext2D) {
-  ctx.fillStyle = '#f4f3ef';
+  ctx.fillStyle = '#ecece8';
   ctx.fillRect(0, 0, 512, 384);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#1c2021';
-  ctx.font = '43px Arial';
-  ctx.fillText('CARDPUTER', 256, 91);
-  ctx.font = 'bold 158px Arial';
-  ctx.fillText('ADV', 256, 240);
-  ctx.strokeStyle = '#1bbac8';
-  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#d76c35';
+  ctx.lineWidth = 9;
   for (const [x, y, sx, sy] of [
-    [22, 22, 1, 1],
-    [490, 22, -1, 1],
-    [22, 300, 1, -1],
-    [490, 300, -1, -1],
-  ]) {
+    [18, 19, 1, 1],
+    [494, 19, -1, 1],
+    [18, 210, 1, -1],
+    [494, 210, -1, -1],
+  ] as const) {
     ctx.save();
-    ctx.translate(x ?? 0, y ?? 0);
-    ctx.scale(sx ?? 1, sy ?? 1);
+    ctx.translate(x, y);
+    ctx.scale(sx, sy);
     ctx.beginPath();
-    ctx.moveTo(30, 0);
+    ctx.moveTo(29, 0);
     ctx.lineTo(0, 0);
-    ctx.lineTo(0, 30);
+    ctx.lineTo(0, 29);
     ctx.stroke();
     ctx.restore();
   }
-  ctx.fillStyle = '#ed6728';
-  ctx.beginPath();
-  ctx.ellipse(256, 294, 13, 26, 0, 0, 2 * Math.PI);
-  ctx.fill();
-  ctx.strokeStyle = '#212323';
-  ctx.lineWidth = 9;
-  ctx.beginPath();
-  ctx.arc(256, 302, 24, 0, Math.PI);
-  ctx.stroke();
-  ctx.fillStyle = '#212323';
-  ctx.fillRect(252, 324, 8, 15);
-}
-function stampHeader(ctx: CanvasRenderingContext2D) {
-  ctx.fillStyle = '#f0f1ed';
-  ctx.fillRect(0, 0, 512, 384);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#1c2021';
+  ctx.font = 'bold 140px Arial';
+  ctx.fillText('CARD', 256, 123, 463);
+  ctx.font = '76px Arial';
+  ctx.fillText('COMPUTER', 256, 203, 462);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#172328';
-  ctx.font = 'bold 37px Arial';
-  ctx.fillText('STAMP', 19, 51);
-  ctx.fillStyle = '#dc282a';
-  ctx.font = 'bold 49px Arial';
-  ctx.fillText('S3A', 20, 97);
-  ctx.fillStyle = '#168ab3';
-  ctx.font = 'bold 28px Arial';
-  ctx.fillText('M5', 22, 130);
-  ctx.fillStyle = '#364a54';
-  ctx.font = 'bold 24px Arial';
-  ctx.fillText('ESP32-S3', 114, 31);
-  ctx.fillStyle = '#176f93';
-  ctx.fillRect(350, 9, 133, 34);
-  ctx.fillStyle = 'white';
-  ctx.font = 'bold 22px Arial';
-  ctx.fillText('3D ANT', 361, 34);
-  ctx.fillStyle = '#172328';
-  ctx.font = 'bold 40px Arial';
-  ctx.fillText('USB', 220, 95);
-  ctx.fillStyle = '#253034';
-  ctx.font = 'bold 35px Arial';
-  ctx.fillText('FCC CE', 201, 140);
+  ctx.font = '52px Arial';
+  ctx.fillText('Mic', 31, 310);
+  ctx.font = '32px Arial';
+  ctx.fillText('Data/G46', 284, 278);
+  ctx.fillText('Clk/G43', 284, 319);
+  ctx.fillStyle = '#4aaec2';
+  ctx.beginPath();
+  ctx.ellipse(230, 293, 13, 26, 0, 0, 2 * Math.PI);
+  ctx.fill();
+  ctx.strokeStyle = '#252b2d';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(230, 301, 24, 0, Math.PI);
+  ctx.stroke();
+  ctx.fillStyle = '#252b2d';
+  ctx.fillRect(226, 324, 8, 15);
 }
+
+function stampHeader(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = '#f2f1e9';
+  ctx.fillRect(0, 0, 512, 384);
+  ctx.save();
+  ctx.translate(65, 320);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = '#222829';
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 76px Arial';
+  ctx.fillText('STAMP', 0, 0, 236);
+  ctx.fillStyle = '#d64728';
+  ctx.font = 'bold 103px Arial';
+  ctx.fillText('S3', 238, 0, 92);
+  ctx.restore();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#656662';
+  ctx.font = 'bold 23px Arial';
+  ctx.fillText('ESP32-S3', 112, 52);
+  ctx.fillStyle = '#272a29';
+  ctx.font = 'bold 32px Arial';
+  ctx.fillText('CE  FCC', 112, 93);
+  ctx.fillStyle = '#e5a944';
+  ctx.fillRect(119, 105, 46, 48);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 21px Arial';
+  ctx.fillText('M5', 127, 136);
+  ctx.save();
+  ctx.translate(352, 244);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = '#161a1b';
+  ctx.font = 'bold 40px Arial';
+  ctx.fillText('USB', 0, 0);
+  ctx.restore();
+}
+
+// Decorative markings follow the reference's palette and overall arrangement;
+// these are not an electrical pinout.
 function stampPrint(ctx: CanvasRenderingContext2D) {
-  const labels = [
-    'BTN',
-    'RST',
-    'ADC',
-    'USB',
-    'GPIO',
-    'M5',
-    'GND',
-    '3V3',
-    '5V',
-    'ANT',
-  ];
-  const colors = [
-    '#1aaac6',
-    '#1baba7',
-    '#e7bf39',
-    '#d96385',
-    '#3dba99',
-    '#9c6bbe',
-    '#eb8050',
-  ];
-  for (let i = 0; i < labels.length; i++) {
-    const x = 26 + (i % 5) * 96;
-    const y = 161 + Math.floor(i / 5) * 59;
-    ctx.fillStyle = colors[i % colors.length] ?? '#aaa';
-    ctx.fillRect(x, y, 80, 31);
-    ctx.fillStyle = '#fcfcfc';
-    ctx.font = 'bold 18px Arial';
-    ctx.fillText(labels[i] ?? '', x + 6, y + 22);
-    ctx.fillStyle = '#47545a';
-    ctx.font = '13px Arial';
-    ctx.fillText('STAMP S3A', x, y + 45);
-  }
+  const colors = ['#d75243', '#6ebbb4', '#e9c447', '#dc75a4', '#4b9fc2'];
+  const labels = ['GND', 'RST', 'ADC', 'BTN', '5V', 'M5', 'USB', 'ANT'];
   for (let i = 0; i < 10; i++) {
+    const x = 113 + i * 36;
     ctx.fillStyle = colors[i % colors.length] ?? '#aaa';
+    ctx.fillRect(x, 12, 21, 21);
+    ctx.fillStyle = '#279fbd';
     ctx.beginPath();
-    ctx.arc(26 + i * 51, 333, 19, 0, 2 * Math.PI);
+    ctx.arc(x + 10, 354, 10, 0, 2 * Math.PI);
     ctx.fill();
   }
+  for (let i = 0; i < labels.length; i++) {
+    const x = 174 + (i % 3) * 47;
+    const y = 110 + Math.floor(i / 3) * 67;
+    ctx.fillStyle = colors[i % colors.length] ?? '#aaa';
+    ctx.fillRect(x, y, 35, 38);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 13px Arial';
+    ctx.fillText(labels[i] ?? '', x + 2, y + 23, 31);
+    ctx.fillStyle = '#515855';
+    ctx.font = '12px Arial';
+    ctx.fillText('S3', x + 5, y + 52);
+  }
+  for (let i = 0; i < 5; i++) {
+    const y = 43 + i * 58;
+    ctx.fillStyle = colors[(i + 2) % colors.length] ?? '#aaa';
+    ctx.fillRect(407, y, 29, 43);
+    ctx.fillStyle = '#373b38';
+    ctx.fillRect(449, y + 4, 17, 15);
+    ctx.fillRect(475, y + 23, 21, 8);
+  }
+  ctx.fillStyle = '#271f1e';
+  ctx.fillRect(297, 58, 34, 73);
+  ctx.fillStyle = '#e5ca70';
+  ctx.fillRect(304, 67, 20, 54);
+  ctx.fillStyle = '#303d3b';
+  ctx.font = 'bold 28px Arial';
+  ctx.fillText('M5', 111, 240);
+  ctx.font = '20px Arial';
+  ctx.fillText('STAMP', 112, 277);
+  ctx.fillText('S3', 112, 305);
+  ctx.fillStyle = '#d96258';
+  ctx.fillRect(354, 278, 30, 49);
+  ctx.fillStyle = '#3eaaa8';
+  ctx.fillRect(392, 290, 32, 37);
 }
 function labelTexture(painter: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
