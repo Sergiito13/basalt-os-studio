@@ -7,6 +7,8 @@ function makePanel() {
     visible: true,
     webview: {
       html: '',
+      cspSource: 'vscode-webview:',
+      asWebviewUri: (uri: { toString(): string }) => uri,
       postMessage: vi.fn(() => Promise.resolve(true)),
       onDidReceiveMessage: vi.fn((callback: (message: unknown) => void) => {
         onMessage = callback;

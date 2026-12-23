@@ -16,6 +16,16 @@ function button(dataset: Record<string, string>) {
   };
 }
 
+function trigger(
+  element: ReturnType<typeof button>,
+  event: string,
+  value: unknown = {},
+) {
+  const handler = element.listeners.get(event);
+  if (!handler) throw new Error(`Missing ${event} listener`);
+  handler(value);
+}
+
 it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   const messages = vi.fn();
   const image = { data: new Uint8ClampedArray(240 * 135 * 4) };
@@ -25,6 +35,16 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     putImageData: vi.fn(),
   };
   const canvas = { ...button({}), focus: vi.fn(), getContext: () => ctx };
+  const zoomCtx = { drawImage: vi.fn(), clearRect: vi.fn() };
+  const zoomCanvas = {
+    ...button({}),
+    focus: vi.fn(),
+    getContext: () => zoomCtx,
+  };
+  const zoomSelector = { ...button({}), value: '1' };
+  const zoomPanel = { dataset: { zoom: '1' }, hidden: true };
+  const zoomTitle = { textContent: '' };
+  const zoomClose = button({});
   const status = { textContent: '' };
   const selector = { ...button({}), value: 'adv' },
     device = { dataset: { appearance: 'adv' } },
@@ -36,10 +56,16 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     fn = button({ key: 'fn' }),
     letter = button({ key: '97' }),
     down = button({ key: '131' });
+  const one = button({ key: '49' });
   const controls = [start, stop, restart],
-    keys = [shift, fn, letter, down];
+    keys = [shift, fn, letter, down, one];
   const elements = new Map<string, unknown>([
     ['lcd', canvas],
+    ['zoom-lcd', zoomCanvas],
+    ['zoom', zoomSelector],
+    ['zoom-panel', zoomPanel],
+    ['zoom-title', zoomTitle],
+    ['zoom-close', zoomClose],
     ['status', status],
     ['appearance', selector],
     ['device', device],
@@ -77,6 +103,32 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
   ]);
   expect(ctx.putImageData).toHaveBeenCalledWith(image, 0, 0);
+  expect(zoomCtx.drawImage).not.toHaveBeenCalled();
+  const messagesBeforeZoom = messages.mock.calls.length;
+  for (const factor of ['2', '3', '4']) {
+    zoomSelector.value = factor;
+    trigger(zoomSelector, 'change');
+    expect(zoomPanel.hidden).toBe(false);
+    expect(zoomPanel.dataset.zoom).toBe(factor);
+    expect(zoomCtx.drawImage).toHaveBeenLastCalledWith(canvas, 0, 0);
+    expect(zoomCanvas.focus).toHaveBeenCalled();
+  }
+  expect(messages.mock.calls).toHaveLength(messagesBeforeZoom);
+  const frames = zoomCtx.drawImage.mock.calls.length;
+  emit({ type: 'frame', frame: bytes.toString('base64') });
+  expect(zoomCtx.drawImage).toHaveBeenCalledTimes(frames + 1);
+  const preventDefault = vi.fn();
+  trigger(zoomCanvas, 'keydown', { key: 'ArrowDown', preventDefault });
+  expect(preventDefault).toHaveBeenCalled();
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 131 });
+  trigger(zoomClose, 'click');
+  expect(zoomPanel.hidden).toBe(true);
+  expect(zoomSelector.value).toBe('1');
+  expect(canvas.focus).toHaveBeenCalled();
+  expect(zoomCtx.clearRect).toHaveBeenCalled();
+  zoomSelector.value = 'invalid';
+  trigger(zoomSelector, 'change');
+  expect(zoomPanel.hidden).toBe(true);
   const before = ctx.clearRect.mock.calls.length;
   const drawn = ctx.putImageData.mock.calls.length;
   const sent = messages.mock.calls.length;
@@ -108,6 +160,19 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   expect(messages).toHaveBeenCalledWith({ type: 'key', code: 65 });
   down.listeners.get('click')?.({});
   expect(messages).toHaveBeenCalledWith({ type: 'key', code: 131 });
+  // Virtual Fn stays pressed across successive virtual and physical inputs.
+  trigger(fn, 'click');
+  expect(fn.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'true');
+  trigger(one, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 132 });
+  trigger(canvas, 'keydown', { key: '1', preventDefault });
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 132 });
+  trigger(fn, 'click');
+  expect(fn.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+  trigger(shift, 'click');
+  expect(shift.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+  trigger(canvas, 'keydown', { key: '1', preventDefault });
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 49 });
   restart.listeners.get('click')?.({});
   expect(messages).toHaveBeenCalledWith({ type: 'restart' });
   emit({ type: 'status', status: 'stopped' });

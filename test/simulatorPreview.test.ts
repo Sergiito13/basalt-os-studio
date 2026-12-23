@@ -44,13 +44,17 @@ it('renders an ADV canvas, nonce-bound script and controls without outside resou
   expect(html).toContain('RAM-only demo');
 });
 
-it('uses one canvas and one mapped keyboard across all four selected skins', () => {
+it('uses the same device and magnified canvas with one mapped keyboard across all skins', () => {
   for (const id of ['adv', 'classic', 'zero', 'screen'] as const) {
     const html = previewHtml('fixture', id);
     expect(html).toContain('data-appearance="' + id + '"');
     expect(html).toContain('value="' + id + '" selected');
     expect(html).toContain(appearances[id]);
-    expect(html.match(/<canvas /g)).toHaveLength(1);
+    expect(html.match(/<canvas /g)).toHaveLength(2);
+    expect(html).toContain('canvas id="lcd" width="240" height="135"');
+    expect(html).toContain('canvas id="zoom-lcd" width="240" height="135"');
+    expect(html).toContain('id="zoom-panel" data-zoom="1"');
+    expect(html).toContain('value="4">4×');
     expect(html.match(/class="key /g)).toHaveLength(56);
     expect(html).toContain('same ADV emulation and live session');
     expect(html).toContain('data-action="restart"');
@@ -98,6 +102,21 @@ it('switches while running without start, stop, restart or rebuilding the webvie
   reopened.dispose();
 });
 
+function assertResourceScope(
+  call: Parameters<typeof vscode.window.createWebviewPanel> | undefined,
+) {
+  expect(call?.slice(0, 3)).toEqual([
+    'basaltStudio.simulatorPreview',
+    'BasaltOS Simulator',
+    vscode.ViewColumn.One,
+  ]);
+  expect(call?.[3]?.enableScripts).toBe(true);
+  expect(call?.[3]?.localResourceRoots?.map((root) => root.fsPath)).toEqual([
+    join(__dirname, '../media'),
+    join(__dirname, '../src/views'),
+  ]);
+}
+
 it('opens one panel, never auto-starts, reveals it and reopens after disposal', async () => {
   const start = vi
     .spyOn(BridgeSession.prototype, 'start')
@@ -105,12 +124,7 @@ it('opens one panel, never auto-starts, reveals it and reopens after disposal', 
   const preview = new SimulatorPreview(makePreference());
   preview.open();
   const create = vi.mocked(vscode.window.createWebviewPanel);
-  expect(create).toHaveBeenCalledWith(
-    'basaltStudio.simulatorPreview',
-    'BasaltOS Simulator',
-    vscode.ViewColumn.One,
-    { enableScripts: true, localResourceRoots: [] },
-  );
+  assertResourceScope(create.mock.calls[0]);
   const first = createdPanels[0];
   expect(first?.webview.html).toContain('nonce-');
   first?.message({ type: 'ready' });
@@ -189,4 +203,23 @@ it('does not open when the workspace is untrusted', () => {
   vi.spyOn(vscode.workspace, 'isTrusted', 'get').mockReturnValue(false);
   new SimulatorPreview(makePreference()).open();
   expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
+});
+
+it('renders individual physical legends and the original Fn navigation positions', () => {
+  const html = previewHtml('fixture');
+  const expected = [
+    ['49', '<b>1</b><em>!</em>'],
+    ['59', '<b>;</b><em>:</em><s aria-hidden="true">▲</s>'],
+    ['44', '<b>,</b><em>&lt;</em><s aria-hidden="true">◀</s>'],
+    ['46', '<b>.</b><em>&gt;</em><s aria-hidden="true">▼</s>'],
+    ['47', '<b>/</b><em>?</em><s aria-hidden="true">▶</s>'],
+  ];
+  for (const [code, legend] of expected) {
+    expect(html).toContain(
+      `data-key="${code}" ><span class="legend">${legend}</span>`,
+    );
+  }
+  expect(html).toContain('class="stamp-adv">S3A');
+  expect(html).toContain('class="stamp-classic">S3');
+  expect(html.match(/class="legend"/g)).toHaveLength(56);
 });

@@ -82,6 +82,38 @@ function keyCode(label: string): string {
   };
   return controls[label] ?? String(label.toLowerCase().charCodeAt(0));
 }
+
+const legends: Readonly<Record<string, readonly [string, string?, string?]>> = {
+  esc: ['esc', '~'],
+  '1!': ['1', '!'],
+  '2@': ['2', '@'],
+  '3#': ['3', '#'],
+  '4$': ['4', '$'],
+  '5%': ['5', '%'],
+  '6^': ['6', '^'],
+  '7&': ['7', '&amp;'],
+  '8*': ['8', '*'],
+  '9(': ['9', '('],
+  '0)': ['0', ')'],
+  '-_': ['_', '-'],
+  '=+': ['=', '+'],
+  del: ['del', '⬅'],
+  '[{': ['[', '{'],
+  ']}': [']', '}'],
+  '\\': ['&#92;', '|'],
+  ';:': [';', ':', '▲'],
+  "'&quot;": ["'", '&quot;'],
+  ok: ['ok', '↵'],
+  '&lt;': [',', '&lt;', '◀'],
+  '&gt;': ['.', '&gt;', '▼'],
+  '/?': ['/', '?', '▶'],
+  space: ['␣'],
+};
+function legendMarkup(key: string): string {
+  const [main, alternate, direction] = legends[key] ?? [key];
+  return `<span class="legend"><b>${main}</b>${alternate ? `<em>${alternate}</em>` : ''}${direction ? `<s aria-hidden="true">${direction}</s>` : ''}</span>`;
+}
+
 function keyMarkup(): string {
   return keyboard
     .map(
@@ -89,7 +121,7 @@ function keyMarkup(): string {
         `<div class="key-row">${row
           .map(
             (key) =>
-              `<button disabled type="button" class="key ${accent[key] ?? ''}" data-key="${keyCode(key)}" ${key === 'fn' ? 'id="fn" aria-pressed="false"' : key === 'Aa' ? 'id="shift" aria-pressed="false"' : ''}><span>${key}</span><i></i></button>`,
+              `<button disabled type="button" class="key ${accent[key] ?? ''}" data-key="${keyCode(key)}" ${key === 'fn' ? 'id="fn" aria-pressed="false"' : key === 'Aa' ? 'id="shift" aria-pressed="false"' : ''}>${legendMarkup(key)}<i aria-hidden="true"></i></button>`,
           )
           .join('')}</div>`,
     )
@@ -99,6 +131,7 @@ function keyMarkup(): string {
 export function previewHtml(
   nonce: string,
   appearance: Appearance = defaultAppearance,
+  resources?: { script: string; model: string; source: string },
 ): string {
   const options = Object.entries(appearances)
     .map(
@@ -111,7 +144,7 @@ export function previewHtml(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none';${resources ? ` connect-src ${resources.source};` : ''}">
 <title>BasaltOS Simulator</title>
 <style>
   * { box-sizing: border-box; }
@@ -119,8 +152,21 @@ export function previewHtml(
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; max-width: 860px; margin: auto; padding-bottom: 14px; border-bottom: 1px solid var(--vscode-panel-border); }
   h1 { font-size: 15px; font-weight: 600; margin: 0; }
   .badge { color: var(--vscode-descriptionForeground); font-size: 12px; }
-  main { max-width: 860px; margin: 24px auto; }
-  figure { margin: 0; }
+  main { max-width: 1040px; margin: 24px auto; }
+  figure { max-width: 860px; margin: 0 auto; }
+  .toolbar-options { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .adv3d { max-width:860px; margin:0 auto 24px; } .adv3d-host { height:clamp(300px,48vw,480px); } .adv3d-host canvas { display:block; width:100%; height:100%; } .adv3d-host:focus-within { outline:1px solid var(--vscode-focusBorder); } .adv3d[hidden] { display:none; } main:has(#adv3d:not([hidden]) #adv3d-host[data-ready="true"]) > figure { display:none; }
+  .zoom-panel[hidden] { display:none; }
+  .zoom-panel { margin:0 auto 24px; padding:12px; border:1px solid var(--vscode-panel-border); border-radius:8px; }
+  .zoom-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; }
+  .zoom-header h2 { font-size:14px; margin:0; }
+  .zoom-panel canvas { display:block; margin:0 auto; max-width:100%; height:auto; aspect-ratio:240 / 135; image-rendering:pixelated; background:#000; outline-offset:2px; }
+  .zoom-panel[data-zoom="2"] canvas { width:480px; }
+  .zoom-panel[data-zoom="3"] canvas { width:720px; }
+  .zoom-panel[data-zoom="4"] canvas { width:960px; }
+  .zoom-panel canvas:focus-visible { outline:2px solid var(--vscode-focusBorder); }
+  .zoom-hint { margin:10px 0 0; text-align:center; font-size:12px; color:var(--vscode-descriptionForeground); }
+
   .device { width: 100%; max-width: 760px; margin: 0 auto; container-type: inline-size; padding: 1.6%; border-radius: 3%; background: linear-gradient(145deg,#eeefef,#b8bdbf); color: #24292c; border: 2px solid #d5d9db; box-shadow: inset 0 0 0 2px #a5a9ac, 0 8px 0 #515759, 0 18px 28px #0005; }
   .top { display: grid; grid-template-columns: 25% 35% 36%; gap: 2%; align-items: center; padding: 1%; }
   .brand { display: grid; align-content: center; border: 1px solid #aeb5b7; border-radius: 7%; background: #e8ebeb; padding: 9%; font-weight: 700; font-size: 2.5cqw; line-height: 1.1; }
@@ -155,16 +201,18 @@ export function previewHtml(
 </style>
 </head>
 <body>
-<header class="toolbar"><h1>BasaltOS Simulator</h1><label class="appearance-picker" for="appearance">Appearance <select id="appearance" aria-label="Simulator appearance">${options}</select></label></header>
+<header class="toolbar"><h1>BasaltOS Simulator</h1><div class="toolbar-options"><label class="appearance-picker" for="appearance">Appearance <select id="appearance" aria-label="Simulator appearance">${options}</select></label><label class="appearance-picker" for="zoom">LCD zoom <select id="zoom" aria-label="LCD zoom"><option value="1">1× · Device</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select></label>${resources ? `<button type="button" id="adv3d-toggle">Flat view</button>` : ''}</div></header>
 <main>
+<section class="zoom-panel" id="zoom-panel" data-zoom="1" aria-label="Magnified live LCD" hidden><div class="zoom-header"><h2 id="zoom-title">Magnified LCD</h2><button id="zoom-close" type="button">Return to device</button></div><canvas id="zoom-lcd" width="240" height="135" tabindex="0" aria-label="Magnified live BasaltOS screen; click for keyboard input"></canvas><p class="zoom-hint">Same live frame · pixel-perfect scaling · fits available width. Click the enlarged display to type.</p></section>
+${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv3d-host" data-model="${resources.model}"></div><p class="skin-note">Official CAD geometry · drag to rotate · scroll to zoom · click a key. This is a visual simulator, not connected hardware.</p></section>` : ''}
 <figure>
 <div class="device" id="device" data-appearance="${appearance}" aria-label="Interactive BasaltOS simulator">
 <div class="top">
-<div class="brand"><div class="brand-adv">CARDPUTER<strong>ADV</strong><small>Mic &middot; M5Stack</small></div><div class="brand-classic"><b>CARD</b><strong>COMPUTER</strong><small>Mic &middot; M5Stack</small></div><div class="brand-zero"><span>CARDPUTER</span><strong>ZERO</strong><small>ESC HOME</small></div></div>
+<div class="brand"><div class="brand-adv">CARDPUTER<strong>ADV</strong><small></small></div><div class="brand-classic"><b>CARD</b><strong>COMPUTER</strong><small>Mic &middot; Data / Clk</small></div><div class="brand-zero"><span>CARDPUTER</span><strong>ZERO</strong><small>ESC HOME</small></div><i class="mic-mark" aria-hidden="true"></i></div>
 <div class="display">
 <canvas id="lcd" width="240" height="135" tabindex="0" aria-label="Live BasaltOS screen; click for keyboard input"></canvas>
 </div>
-<div class="module"><strong class="stamp-detail">STAMP</strong><small class="stamp-detail">S3A<br>ESP32-S3<br>USB<br>GPIO</small><div class="pins stamp-detail"><i></i><i></i><i></i><i></i><i></i></div><div class="zero-power"><b>POWER</b><i aria-hidden="true"></i><small>USB-C</small><span>CHG &middot; LOCK</span></div></div>
+<div class="emboss" aria-hidden="true">M5</div><div class="module"><strong class="stamp-detail">STAMP <em class="stamp-adv">S3A</em><em class="stamp-classic">S3</em></strong><small class="stamp-detail">S3A<br>ESP32-S3<br>USB<br>GPIO</small><div class="stamp-print" aria-hidden="true"><em>ESP32-S3</em><b>3D ANT</b><small>BTN</small><span>M5</span><b>USB</b><span>GPIO</span><span>ADC</span><small>RST</small></div><div class="pins stamp-detail" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="zero-power"><b>POWER</b><i aria-hidden="true"></i><small>USB-C</small><span>CHG &middot; LOCK</span></div></div><i class="screw screw-left" aria-hidden="true">✦</i><i class="screw screw-right" aria-hidden="true">✦</i><i class="mic-slots" aria-hidden="true"></i>
 </div>
 <div class="keyboard" aria-label="Virtual keyboard">${keyMarkup()}</div>
 </div>
@@ -175,9 +223,10 @@ export function previewHtml(
 <button type="button" data-action="start">Start</button><button type="button" data-action="stop" disabled>Stop</button><button type="button" data-action="restart" disabled>Restart</button>
 <button type="button" data-key="128" disabled aria-label="Left">←</button><button type="button" data-key="130" disabled aria-label="Up">↑</button><button type="button" data-key="131" disabled aria-label="Down">↓</button><button type="button" data-key="129" disabled aria-label="Right">→</button>
 </div>
-<p class="notice" id="status" role="status">Stopped</p><p class="notice">Isolated RAM-only demo. Click the display for physical keyboard input. Fn + arrow labels for navigation; Fn+1/Fn+2 for help/palette. If locked, the public demo key is studio. No real PIN, device or host data is used.</p>
+<p class="notice" id="status" role="status">Stopped</p><p class="notice">Isolated RAM-only demo. Click the display for physical keyboard input. Click Fn or Aa to keep it pressed; click again to release. Fn + arrow labels for navigation; Fn+1/Fn+2 for help/palette. If locked, the public demo key is studio. No real PIN, device or host data is used.</p>
 </main>
 <script nonce="${nonce}">${previewScript}</script>
+${resources ? `<script nonce="${nonce}" src="${resources.script}"></script>` : ''}
 </body>
 </html>`;
 }

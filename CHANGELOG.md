@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- BSST-008 - more faithful Cardputer ADV and Classic frontal geometry, physical key legends, press feedback and independent LCD zoom.
+
 - BSST-007 - explicit local compilation and test center with verified task results, offline Cardputer ADV profiles and app flash reserve.
 
 - BSST-006 - four persistent simulator appearance modes without restarting or changing the embedded simulation.
