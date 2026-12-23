@@ -137,89 +137,161 @@ function brand(ctx: CanvasRenderingContext2D) {
   ctx.fillRect(226, 324, 8, 15);
 }
 
-function stampHeader(ctx: CanvasRenderingContext2D) {
-  ctx.fillStyle = '#f2f1e9';
-  ctx.fillRect(0, 0, 512, 384);
-  ctx.save();
-  ctx.translate(65, 320);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillStyle = '#222829';
+// Reference: M5Stack Cardputer product front photograph.
+// The markings are visual ornamentation, not an electrical connection guide.
+function stampTitle(ctx: CanvasRenderingContext2D) {
   ctx.textAlign = 'left';
-  ctx.font = 'bold 76px Arial';
-  ctx.fillText('STAMP', 0, 0, 236);
-  ctx.fillStyle = '#d64728';
-  ctx.font = 'bold 103px Arial';
-  ctx.fillText('S3', 238, 0, 92);
-  ctx.restore();
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#656662';
-  ctx.font = 'bold 23px Arial';
-  ctx.fillText('ESP32-S3', 112, 52);
-  ctx.fillStyle = '#272a29';
-  ctx.font = 'bold 32px Arial';
-  ctx.fillText('CE  FCC', 112, 93);
-  ctx.fillStyle = '#e5a944';
-  ctx.fillRect(119, 105, 46, 48);
+  ctx.fillStyle = '#343433';
+  ctx.font = '44px Arial';
+  ctx.fillText('STAMP', 79, 48, 177);
+  ctx.fillStyle = '#d94229';
+  ctx.font = 'bold 84px Arial';
+  ctx.fillText('S3', 250, 51, 117);
+  ctx.fillStyle = '#e85d39';
+  ctx.fillRect(85, 66, 45, 37);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 3;
+  for (const radius of [7, 12, 17]) {
+    ctx.beginPath();
+    ctx.arc(91, 94, radius, -Math.PI / 2, 0);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#222';
+  ctx.font = 'bold 27px Arial';
+  ctx.fillText('ESP32-S3FN8', 137, 82, 148);
+  ctx.fillStyle = '#2c718e';
+  ctx.font = '23px Arial';
+  ctx.fillText('3D ANT', 218, 104, 85);
+  ctx.font = 'bold 28px Arial';
+  ctx.fillText('M5', 314, 106, 49);
+  ctx.font = 'bold 16px Arial';
+  ctx.fillText('STACK', 312, 123, 53);
+  ctx.fillStyle = '#343434';
+  ctx.font = '16px Arial';
+  ctx.fillText('Dual Core 240MHz', 85, 127);
+  ctx.fillText('Wi-Fi 2.4GHz / BLE', 85, 146);
+  ctx.fillText('8MB FLASH', 85, 165);
+  ctx.fillText('5V DC INPUT', 85, 185);
+  ctx.font = '13px Arial';
+  ctx.fillText('M5STACK TECHNOLOGY', 85, 201);
+}
+function stampSymbols(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = '#264e41';
+  ctx.beginPath();
+  ctx.ellipse(194, 237, 60, 23, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(138, 220, 100, 34);
   ctx.fillStyle = '#fff';
-  ctx.font = 'bold 21px Arial';
-  ctx.fillText('M5', 127, 136);
-  ctx.save();
-  ctx.translate(352, 244);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillStyle = '#161a1b';
-  ctx.font = 'bold 40px Arial';
-  ctx.fillText('USB', 0, 0);
-  ctx.restore();
+  ctx.font = 'bold 28px Arial';
+  ctx.fillText('BTN', 142, 246);
+  ctx.fillStyle = '#ed5d37';
+  ctx.beginPath();
+  ctx.arc(243, 237, 19, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 22px Arial';
+  ctx.fillText('0', 237, 245);
+  ctx.fillStyle = '#343434';
+  ctx.font = 'bold 19px Arial';
+  ctx.fillText('LED', 84, 218);
+  ctx.fillText('RGB', 84, 238);
+  ctx.font = 'bold 43px Arial';
+  ctx.fillText('FCC', 107, 301, 101);
+  ctx.font = 'bold 54px Arial';
+  ctx.fillText('CE', 211, 304, 90);
+  ctx.font = 'bold 36px Arial';
+  ctx.fillText('USB', 141, 351, 118);
+  ctx.font = 'bold 15px Arial';
+  ctx.fillText('GPIO+ADC', 51, 318);
+  ctx.fillText('RESET', 50, 365);
+  ctx.strokeStyle = '#424242';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(93, 262);
+  ctx.lineTo(115, 284);
+  ctx.lineTo(91, 284);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fillStyle = '#d84354';
+  ctx.fillRect(113, 366, 175, 19);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 13px Arial';
+  ctx.fillText('USB TYPE-C / SERIAL', 120, 381, 164);
 }
 
-// Decorative markings follow the reference's palette and overall arrangement;
-// these are not an electrical pinout.
-function stampPrint(ctx: CanvasRenderingContext2D) {
-  const colors = ['#d75243', '#6ebbb4', '#e9c447', '#dc75a4', '#4b9fc2'];
-  const labels = ['GND', 'RST', 'ADC', 'BTN', '5V', 'M5', 'USB', 'ANT'];
+function stampPads(ctx: CanvasRenderingContext2D) {
+  // Dense, staggered colored dots give the print its distinctive margins.
   for (let i = 0; i < 10; i++) {
-    const x = 113 + i * 36;
-    ctx.fillStyle = colors[i % colors.length] ?? '#aaa';
-    ctx.fillRect(x, 12, 21, 21);
-    ctx.fillStyle = '#279fbd';
+    for (const [x, offset] of [
+      [15, 0],
+      [42, 13],
+    ] as const) {
+      ctx.fillStyle = '#24a9c5';
+      ctx.beginPath();
+      ctx.arc(x, 20 + i * 27 + offset, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(i + 1), x, 24 + i * 27 + offset);
+    }
+  }
+  const palette = ['#d64539', '#e7cc45', '#4ebd9d', '#a97cb9', '#43afd0'];
+  for (const [i, color] of [
+    ...palette,
+    ...palette,
+    ...palette,
+    ...palette,
+  ].entries()) {
+    const x = i < 10 ? 353 : 32;
+    const y = 206 + (i % 10) * 28;
+    ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(x + 10, 354, 10, 0, 2 * Math.PI);
+    ctx.arc(x, y, 11, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#252826';
+    ctx.font = 'bold 12px Arial';
+    ctx.fillText(String(i), x, y + 4);
   }
-  for (let i = 0; i < labels.length; i++) {
-    const x = 174 + (i % 3) * 47;
-    const y = 110 + Math.floor(i / 3) * 67;
-    ctx.fillStyle = colors[i % colors.length] ?? '#aaa';
-    ctx.fillRect(x, y, 35, 38);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 13px Arial';
-    ctx.fillText(labels[i] ?? '', x + 2, y + 23, 31);
-    ctx.fillStyle = '#515855';
-    ctx.font = '12px Arial';
-    ctx.fillText('S3', x + 5, y + 52);
+  ctx.textAlign = 'left';
+  const details = [
+    ['#48aac5', 'UART', 'TX/RX'],
+    ['#d78e54', 'I2C', 'SDA/SCL'],
+    ['#4ebc9c', 'SPI', 'CLK/DAT'],
+    ['#c97bad', 'PWM', 'ADC'],
+    ['#e5c239', '3V3', 'GND'],
+  ] as const;
+  for (const [i, [color, title, detail]] of details.entries()) {
+    const y = 394 + i * 18;
+    ctx.fillStyle = color;
+    ctx.fillRect(64, y, 7, 12);
+    ctx.fillRect(211, y, 7, 12);
+    ctx.fillStyle = '#414742';
+    ctx.font = 'bold 12px Arial';
+    ctx.fillText(title, 75, y + 11);
+    ctx.font = '11px Arial';
+    ctx.fillText(detail, 115, y + 11);
+    ctx.fillText('M5STAMP', 222, y + 11, 72);
+    ctx.fillStyle = color;
+    ctx.fillRect(294, y, 24, 12);
   }
-  for (let i = 0; i < 5; i++) {
-    const y = 43 + i * 58;
-    ctx.fillStyle = colors[(i + 2) % colors.length] ?? '#aaa';
-    ctx.fillRect(407, y, 29, 43);
-    ctx.fillStyle = '#373b38';
-    ctx.fillRect(449, y + 4, 17, 15);
-    ctx.fillRect(475, y + 23, 21, 8);
-  }
-  ctx.fillStyle = '#271f1e';
-  ctx.fillRect(297, 58, 34, 73);
-  ctx.fillStyle = '#e5ca70';
-  ctx.fillRect(304, 67, 20, 54);
-  ctx.fillStyle = '#303d3b';
-  ctx.font = 'bold 28px Arial';
-  ctx.fillText('M5', 111, 240);
-  ctx.font = '20px Arial';
-  ctx.fillText('STAMP', 112, 277);
-  ctx.fillText('S3', 112, 305);
-  ctx.fillStyle = '#d96258';
-  ctx.fillRect(354, 278, 30, 49);
-  ctx.fillStyle = '#3eaaa8';
-  ctx.fillRect(392, 290, 32, 37);
+  ctx.fillStyle = '#d24733';
+  ctx.fillRect(145, 486, 121, 13);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 10px Arial';
+  ctx.fillText('M5STACK.COM', 163, 496);
+}
+
+function stampArtwork(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = '#eaece5';
+  ctx.fillRect(0, 0, 512, 384);
+  ctx.save();
+  ctx.translate(0, 384);
+  ctx.rotate(-Math.PI / 2);
+  stampTitle(ctx);
+  stampSymbols(ctx);
+  stampPads(ctx);
+  ctx.restore();
 }
 function labelTexture(painter: (ctx: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
@@ -237,14 +309,7 @@ export function addFaceArtwork(group: Group) {
   const label = plane(17.2, 12.9, labelTexture(brand));
   label.position.set(-32, 17.4, 10.7);
   group.add(label);
-  const module = plane(
-    22,
-    16.5,
-    labelTexture((ctx) => {
-      stampHeader(ctx);
-      stampPrint(ctx);
-    }),
-  );
+  const module = plane(22, 16.5, labelTexture(stampArtwork));
   module.position.set(27.8, 16.4, 10.8);
   group.add(module);
 }

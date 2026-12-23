@@ -126,7 +126,9 @@ it('loads the real assembled CAD, creates a bounded renderer and disposes resour
   expect(f.ctx.arc).toHaveBeenCalled();
   expect(f.ctx.fillText).toHaveBeenCalledWith('CARD', 256, 123, 463);
   expect(f.ctx.fillText).toHaveBeenCalledWith('COMPUTER', 256, 203, 462);
-  expect(f.ctx.fillText).toHaveBeenCalledWith('S3', 238, 0, 92);
+  expect(f.ctx.fillText).toHaveBeenCalledWith('S3', 250, 51, 117);
+  expect(f.ctx.fillText).toHaveBeenCalledWith('FCC', 107, 301, 101);
+  expect(f.ctx.fillText).toHaveBeenCalledWith('USB', 141, 351, 118);
   f.windowListeners.get('message')?.();
   expect(f.keys[28]?.getAttribute).toHaveBeenCalledWith('aria-pressed');
   f.windowListeners.get('pagehide')?.();
