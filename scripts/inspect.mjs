@@ -18,6 +18,8 @@ const required = [
   'extension/dist/views/projectTree.js',
   'extension/dist/views/simulatorPreview.js',
   'extension/dist/views/previewHtml.js',
+  'extension/dist/core/appearance.js',
+  'extension/dist/views/appearanceStyles.js',
   'extension/dist/views/previewScript.js',
   'extension/dist/simulator/bridgeProtocol.js',
   'extension/dist/simulator/bridgeSession.js',

@@ -10,4 +10,6 @@ BSST-004 adds a native grouped tree (project recognition, simulator actions, and
 
 BSST-005 launches a fixed validated local bridge only after explicit Start. A nonce-restricted webview receives bounded RGB565 frames over a single stdio child process. One in-flight request, a bounded input queue and a five-second frame timeout avoid unbounded buffering; hidden panels stop ticks, closed panels terminate the child. No external resources, shell invocation, host credential store or hardware access. The native simulator remains distinct.
 
+BSST-006 preserves one canvas and its existing keyboard nodes; a validated appearance enum switches CSS geometry only. `AppearancePreference` uses the VS Code global Memento at the composition boundary, with ordered writes, ADV fallback for missing/corrupt values and no project file edits. A selection does not send process or simulator input actions.
+
 See [ADR 001](adr/001-runtime.md).

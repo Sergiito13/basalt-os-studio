@@ -1,4 +1,10 @@
 // Original vector/CSS artwork. Fixed local text only; no workspace interpolation.
+import {
+  type Appearance,
+  appearances,
+  defaultAppearance,
+} from '../core/appearance';
+import { appearanceStyles } from './appearanceStyles';
 import { previewScript } from './previewScript';
 const keyboard = [
   [
@@ -90,7 +96,16 @@ function keyMarkup(): string {
     .join('');
 }
 
-export function previewHtml(nonce: string): string {
+export function previewHtml(
+  nonce: string,
+  appearance: Appearance = defaultAppearance,
+): string {
+  const options = Object.entries(appearances)
+    .map(
+      ([id, label]) =>
+        `<option value="${id}"${id === appearance ? ' selected' : ''}>${label}</option>`,
+    )
+    .join('');
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -111,8 +126,8 @@ export function previewHtml(nonce: string): string {
   .brand { display: grid; align-content: center; border: 1px solid #aeb5b7; border-radius: 7%; background: #e8ebeb; padding: 9%; font-weight: 700; font-size: 2.5cqw; line-height: 1.1; }
   .brand strong { font-size: 5.3cqw; letter-spacing: .3cqw; }
   .brand small { margin-top: 1cqw; font-size: 1.8cqw; font-weight: 400; }
-  .display { aspect-ratio: 240 / 135; background: #080808; border: 3px solid #35393c; border-radius: 5%; box-shadow: 0 0 0 2px #8f9495; display: grid; place-items: center; color: #ff922b; overflow: hidden; }
-  .display canvas { width: 100%; height: 100%; image-rendering: pixelated; outline-offset: -2px; }
+  .display {  background: #080808; border: 3px solid #35393c; border-radius: 5%; box-shadow: 0 0 0 2px #8f9495; display: grid; place-items: center; color: #ff922b; overflow: hidden; }
+  .display canvas { display:block; width: 100%; height: auto; aspect-ratio: 240 / 135; image-rendering: pixelated; outline-offset: -2px; }
   .module { aspect-ratio: 1.48; border: 3px solid #2d3438; border-radius: 6%; background: #eceeed; padding: 5%; display: grid; grid-template-columns: auto 1fr; gap: 5%; align-items: center; }
   .module strong { color: #a63d30; font-size: 3.2cqw; writing-mode: vertical-rl; transform: rotate(180deg); }
   .module small { font-size: 1.55cqw; line-height: 1.2; }
@@ -136,23 +151,25 @@ export function previewHtml(nonce: string): string {
   button:disabled { opacity: .6; cursor: not-allowed; }
   .notice { margin: 18px auto 0; max-width: 640px; text-align: center; color: var(--vscode-descriptionForeground); line-height: 1.5; }
   @media (max-width: 460px) { body { padding: 10px; } main { margin-top: 18px; } .module { border-width: 1px; } .display { border-width: 1px; } .key i { border-width: 0; } }
+  ${appearanceStyles}
 </style>
 </head>
 <body>
-<header class="toolbar"><h1>BasaltOS Simulator</h1><span class="badge">Appearance: Cardputer ADV</span></header>
+<header class="toolbar"><h1>BasaltOS Simulator</h1><label class="appearance-picker" for="appearance">Appearance <select id="appearance" aria-label="Simulator appearance">${options}</select></label></header>
 <main>
 <figure>
-<div class="device" aria-label="Interactive Cardputer ADV simulator">
+<div class="device" id="device" data-appearance="${appearance}" aria-label="Interactive BasaltOS simulator">
 <div class="top">
-<div class="brand">CARDPUTER<strong>ADV</strong><small>Mic &middot; M5Stack</small></div>
+<div class="brand"><div class="brand-adv">CARDPUTER<strong>ADV</strong><small>Mic &middot; M5Stack</small></div><div class="brand-classic"><b>CARD</b><strong>COMPUTER</strong><small>Mic &middot; M5Stack</small></div><div class="brand-zero"><span>CARDPUTER</span><strong>ZERO</strong><small>ESC HOME</small></div></div>
 <div class="display">
 <canvas id="lcd" width="240" height="135" tabindex="0" aria-label="Live BasaltOS screen; click for keyboard input"></canvas>
 </div>
-<div class="module"><strong>STAMP</strong><small>S3A<br>ESP32-S3<br>USB<br>GPIO</small><div class="pins"><i></i><i></i><i></i><i></i><i></i></div></div>
+<div class="module"><strong class="stamp-detail">STAMP</strong><small class="stamp-detail">S3A<br>ESP32-S3<br>USB<br>GPIO</small><div class="pins stamp-detail"><i></i><i></i><i></i><i></i><i></i></div><div class="zero-power"><b>POWER</b><i aria-hidden="true"></i><small>USB-C</small><span>CHG &middot; LOCK</span></div></div>
 </div>
 <div class="keyboard" aria-label="Virtual keyboard">${keyMarkup()}</div>
 </div>
-<figcaption>Cardputer ADV &middot; 240 &times; 135 px &middot; Live simulator</figcaption>
+<figcaption id="skin-caption">${appearances[appearance]} &middot; 240 &times; 135 px &middot; Live simulator</figcaption>
+<p class="skin-note">Appearance only &middot; same ADV emulation and live session</p>
 </figure>
 <div class="controls" aria-label="Simulator controls">
 <button type="button" data-action="start">Start</button><button type="button" data-action="stop" disabled>Stop</button><button type="button" data-action="restart" disabled>Restart</button>

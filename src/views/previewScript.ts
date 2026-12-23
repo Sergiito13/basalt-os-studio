@@ -1,2 +1,91 @@
-export const previewScript =
-  "// The webview is entirely local. No DOM HTML sinks or external resources.\nconst api = acquireVsCodeApi();\nconst canvas = document.getElementById('lcd');\nconst context = canvas.getContext('2d');\nconst status = document.getElementById('status');\nconst controls = [...document.querySelectorAll('[data-action]')];\nconst keys = [...document.querySelectorAll('[data-key]')];\nlet running = false, shift = false, fn = false;\nfunction state(value) {\n  running = value === 'running';\n  const labels = {stopped:'Stopped - build the bridge, then Start',starting:'Starting...',running:'Running - isolated demo',stopping:'Stopping...',error:'Bridge unavailable or protocol error'};\n  status.textContent = labels[value] || 'Unknown state';\n  for (const button of controls) {\n    const action = button.dataset.action;\n    button.disabled = action === 'start' ? value !== 'stopped' && value !== 'error'\n      : action === 'stop' ? value !== 'running' && value !== 'starting'\n      : !running;\n  }\n  for (const button of keys) button.disabled = !running || button.dataset.key === 'unsupported';\n  if (!running) { context.clearRect(0,0,240,135); shift = fn = false; modifiers(); }\n}\nfunction modifiers() {\n  document.getElementById('shift').setAttribute('aria-pressed',String(shift));\n  document.getElementById('fn').setAttribute('aria-pressed',String(fn));\n}\nfunction draw(encoded) {\n  if (!running || typeof encoded !== 'string' || encoded.length !== 86400) return;\n  let bytes;\n  try { bytes = atob(encoded); } catch { state('error'); return; }\n  if (bytes.length !== 64800) return;\n  const image = context.createImageData(240,135);\n  for (let i=0,j=0; i<bytes.length; i+=2,j+=4) {\n    const color = bytes.charCodeAt(i) | bytes.charCodeAt(i+1) << 8;\n    image.data[j] = Math.floor((color >> 11) *255/31);\n    image.data[j+1] = Math.floor(((color>>5)&63)*255/63);\n    image.data[j+2] = Math.floor((color&31)*255/31);\n    image.data[j+3] = 255;\n  }\n  context.putImageData(image,0,0);\n}\nfunction send(code) {\n  if (running) api.postMessage({type:'key',code});\n}\nconst fnKeys = {49:132,50:133,59:130,44:128,46:131,47:129,27:134};\nconst shifted = {49:33,50:64,51:35,52:36,53:37,54:94,55:38,56:42,57:40,48:41,45:95,61:43,91:123,93:125,92:124,59:58,39:34,44:60,46:62,47:63};\nfor (const button of controls) button.addEventListener('click', () => {\n  api.postMessage({type:button.dataset.action}); canvas.focus();\n});\nfor (const button of keys) button.addEventListener('click', () => {\n  const value = button.dataset.key;\n  if (!running || value === 'unsupported') return;\n  if (value === 'shift') shift = !shift;\n  else if (value === 'fn') fn = !fn;\n  else {\n    let code = Number(value);\n    if (fn && Object.hasOwn(fnKeys,code)) code = fnKeys[code];\n    else if (shift) code = code>=97 && code<=122 ? code-32 : shifted[code] ?? code;\n    send(code); fn = false;\n  }\n  modifiers(); canvas.focus();\n});\nconst special = {Enter:13,Backspace:8,Tab:9,Escape:27,ArrowLeft:128,ArrowRight:129,ArrowUp:130,ArrowDown:131,F1:132,F2:133};\ncanvas.addEventListener('keydown', (event) => {\n  if (!running || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || (event.key === 'Tab' && event.shiftKey)) return;\n  const code = special[event.key] ?? (event.key.length === 1 ? event.key.charCodeAt(0) : 0);\n  if (!code || (code>126 && code<128) || code>134) return;\n  event.preventDefault(); send(code);\n});\nwindow.addEventListener('message', ({data}) => {\n  if (data?.type === 'status') state(data.status);\n  if (data?.type === 'frame') draw(data.frame);\n});\nstate('stopped');\napi.postMessage({type:'ready'});";
+import { appearances } from '../core/appearance';
+
+export const previewScript = `// The webview is entirely local. No DOM HTML sinks or external resources.
+const api = acquireVsCodeApi();
+const canvas = document.getElementById('lcd');
+const context = canvas.getContext('2d');
+const status = document.getElementById('status');
+const selector = document.getElementById('appearance');
+const device = document.getElementById('device');
+const caption = document.getElementById('skin-caption');
+const skinNames = ${JSON.stringify(appearances)};
+function appearance(value) {
+  if (typeof value !== 'string' || !Object.hasOwn(skinNames,value)) return false;
+  device.dataset.appearance = value; selector.value = value;
+  caption.textContent = skinNames[value]+' - 240 x 135 px - Live simulator';
+  return true;
+}
+selector.addEventListener('change', () => {
+  if (appearance(selector.value)) api.postMessage({type:'appearance',appearance:selector.value});
+});
+const controls = [...document.querySelectorAll('[data-action]')];
+const keys = [...document.querySelectorAll('[data-key]')];
+let running = false, shift = false, fn = false;
+function state(value) {
+  running = value === 'running';
+  const labels = {stopped:'Stopped - build the bridge, then Start',starting:'Starting...',running:'Running - isolated demo',stopping:'Stopping...',error:'Bridge unavailable or protocol error'};
+  status.textContent = labels[value] || 'Unknown state';
+  for (const button of controls) {
+    const action = button.dataset.action;
+    button.disabled = action === 'start' ? value !== 'stopped' && value !== 'error'
+      : action === 'stop' ? value !== 'running' && value !== 'starting'
+      : !running;
+  }
+  for (const button of keys) button.disabled = !running || button.dataset.key === 'unsupported';
+  if (!running) { context.clearRect(0,0,240,135); shift = fn = false; modifiers(); }
+}
+function modifiers() {
+  document.getElementById('shift').setAttribute('aria-pressed',String(shift));
+  document.getElementById('fn').setAttribute('aria-pressed',String(fn));
+}
+function draw(encoded) {
+  if (!running || typeof encoded !== 'string' || encoded.length !== 86400) return;
+  let bytes;
+  try { bytes = atob(encoded); } catch { state('error'); return; }
+  if (bytes.length !== 64800) return;
+  const image = context.createImageData(240,135);
+  for (let i=0,j=0; i<bytes.length; i+=2,j+=4) {
+    const color = bytes.charCodeAt(i) | bytes.charCodeAt(i+1) << 8;
+    image.data[j] = Math.floor((color >> 11) *255/31);
+    image.data[j+1] = Math.floor(((color>>5)&63)*255/63);
+    image.data[j+2] = Math.floor((color&31)*255/31);
+    image.data[j+3] = 255;
+  }
+  context.putImageData(image,0,0);
+}
+function send(code) {
+  if (running) api.postMessage({type:'key',code});
+}
+const fnKeys = {49:132,50:133,59:130,44:128,46:131,47:129,27:134};
+const shifted = {49:33,50:64,51:35,52:36,53:37,54:94,55:38,56:42,57:40,48:41,45:95,61:43,91:123,93:125,92:124,59:58,39:34,44:60,46:62,47:63};
+for (const button of controls) button.addEventListener('click', () => {
+  api.postMessage({type:button.dataset.action}); canvas.focus();
+});
+for (const button of keys) button.addEventListener('click', () => {
+  const value = button.dataset.key;
+  if (!running || value === 'unsupported') return;
+  if (value === 'shift') shift = !shift;
+  else if (value === 'fn') fn = !fn;
+  else {
+    let code = Number(value);
+    if (fn && Object.hasOwn(fnKeys,code)) code = fnKeys[code];
+    else if (shift) code = code>=97 && code<=122 ? code-32 : shifted[code] ?? code;
+    send(code); fn = false;
+  }
+  modifiers(); canvas.focus();
+});
+const special = {Enter:13,Backspace:8,Tab:9,Escape:27,ArrowLeft:128,ArrowRight:129,ArrowUp:130,ArrowDown:131,F1:132,F2:133};
+canvas.addEventListener('keydown', (event) => {
+  if (!running || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || (event.key === 'Tab' && event.shiftKey)) return;
+  const code = special[event.key] ?? (event.key.length === 1 ? event.key.charCodeAt(0) : 0);
+  if (!code || (code>126 && code<128) || code>134) return;
+  event.preventDefault(); send(code);
+});
+window.addEventListener('message', ({data}) => {
+  if (data?.type === 'appearance') appearance(data.appearance);
+  if (data?.type === 'status') state(data.status);
+  if (data?.type === 'frame') draw(data.frame);
+});
+appearance(selector.value);
+state('stopped');
+api.postMessage({type:'ready'});`;

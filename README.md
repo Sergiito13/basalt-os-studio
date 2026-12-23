@@ -8,4 +8,6 @@ BSST-003: configure and build the desktop simulator from the Studio panel using 
 
 BSST-005: use Configure and Build embedded simulator (requires BasaltOS desktop bridge), then Open embedded simulator and Start. The ADV screen displays the real RGB565 desktop simulator; keyboard and Start/Stop/Restart operate an isolated RAM-only demo. No real device or host data is accessed.
 
+BSST-006: choose Cardputer ADV (default), Cardputer Classic, Cardputer Zero or Screen only from the Appearance menu. Switching is immediate and preserves the same live framebuffer, process and keyboard state. The preference persists across editor sessions. The skins are visual interpretations of the same ADV emulation, not distinct hardware targets.
+
 The Studio sidebar is a control center, not a second file explorer. Firmware and physical device operations remain unavailable; the native simulator remains separately available.

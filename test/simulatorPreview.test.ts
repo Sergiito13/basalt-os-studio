@@ -5,12 +5,24 @@ import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
+import {
+  type Appearance,
+  AppearancePreference,
+  appearances,
+} from '../src/core/appearance';
 import { BridgeSession } from '../src/simulator/bridgeSession';
 import { previewHtml } from '../src/views/previewHtml';
 import { SimulatorPreview } from '../src/views/simulatorPreview';
 import { createdPanels } from './support/api';
 
 vi.mock('vscode', async () => (await import('./support/api.js')).editorApi());
+
+function makePreference() {
+  return new AppearancePreference(
+    () => undefined,
+    () => Promise.resolve(),
+  );
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -32,11 +44,65 @@ it('renders an ADV canvas, nonce-bound script and controls without outside resou
   expect(html).toContain('RAM-only demo');
 });
 
+it('uses one canvas and one mapped keyboard across all four selected skins', () => {
+  for (const id of ['adv', 'classic', 'zero', 'screen'] as const) {
+    const html = previewHtml('fixture', id);
+    expect(html).toContain('data-appearance="' + id + '"');
+    expect(html).toContain('value="' + id + '" selected');
+    expect(html).toContain(appearances[id]);
+    expect(html.match(/<canvas /g)).toHaveLength(1);
+    expect(html.match(/class="key /g)).toHaveLength(56);
+    expect(html).toContain('same ADV emulation and live session');
+    expect(html).toContain('data-action="restart"');
+  }
+  const screen = previewHtml('fixture', 'screen');
+  expect(screen).toContain('[data-appearance="screen"] .keyboard');
+  expect(screen).toContain('display:none');
+  expect(screen).toContain('tabindex="0"');
+});
+
+it('switches while running without start, stop, restart or rebuilding the webview', async () => {
+  let saved: unknown;
+  const write = vi.fn((value: Appearance) => {
+    saved = value;
+    return Promise.resolve();
+  });
+  const preference = new AppearancePreference(() => saved, write);
+  const preview = new SimulatorPreview(preference);
+  const start = vi.spyOn(BridgeSession.prototype, 'start');
+  const stop = vi.spyOn(BridgeSession.prototype, 'stop');
+  vi.spyOn(BridgeSession.prototype, 'state', 'get').mockReturnValue('running');
+  preview.open();
+  const panel = createdPanels[0];
+  const initial = panel?.webview.html;
+  for (const appearance of ['classic', 'zero', 'screen'] as const)
+    panel?.message({ type: 'appearance', appearance });
+  await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(3));
+  expect(preference.value).toBe('screen');
+  expect(panel?.webview.html).toBe(initial);
+  expect(start).not.toHaveBeenCalled();
+  expect(stop).not.toHaveBeenCalled();
+  panel?.message({ type: 'appearance', appearance: 'unknown' });
+  panel?.message({ type: 'ready' });
+  expect(panel?.webview.postMessage).toHaveBeenCalledWith({
+    type: 'appearance',
+    appearance: 'screen',
+  });
+  expect(write).toHaveBeenCalledTimes(3);
+  panel?.dispose();
+  const reopened = new SimulatorPreview(
+    new AppearancePreference(() => saved, write),
+  );
+  reopened.open();
+  expect(createdPanels[1]?.webview.html).toContain('data-appearance="screen"');
+  reopened.dispose();
+});
+
 it('opens one panel, never auto-starts, reveals it and reopens after disposal', async () => {
   const start = vi
     .spyOn(BridgeSession.prototype, 'start')
     .mockImplementation(() => undefined);
-  const preview = new SimulatorPreview();
+  const preview = new SimulatorPreview(makePreference());
   preview.open();
   const create = vi.mocked(vscode.window.createWebviewPanel);
   expect(create).toHaveBeenCalledWith(
@@ -70,7 +136,7 @@ it('opens one panel, never auto-starts, reveals it and reopens after disposal', 
 
 it('requires a trusted local recognized project and fixed built bridge before explicit launch', async () => {
   const root = await mkdtemp(join(tmpdir(), 'studio-preview-'));
-  const preview = new SimulatorPreview();
+  const preview = new SimulatorPreview(makePreference());
   const launch = vi
     .spyOn(BridgeSession.prototype, 'start')
     .mockImplementation(() => undefined);
@@ -121,6 +187,6 @@ it('requires a trusted local recognized project and fixed built bridge before ex
 
 it('does not open when the workspace is untrusted', () => {
   vi.spyOn(vscode.workspace, 'isTrusted', 'get').mockReturnValue(false);
-  new SimulatorPreview().open();
+  new SimulatorPreview(makePreference()).open();
   expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
 });

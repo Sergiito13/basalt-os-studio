@@ -1,8 +1,11 @@
+import { type Appearance, isAppearance } from '../core/appearance';
+
 export const frameBytes = 240 * 135 * 2;
 const header = Buffer.from([66, 83, 70, 49, 240, 0, 135, 0]);
 export type PreviewAction =
   | { type: 'ready' | 'start' | 'stop' | 'restart' }
-  | { type: 'key'; code: number };
+  | { type: 'key'; code: number }
+  | { type: 'appearance'; appearance: Appearance };
 
 export function isKey(code: unknown): code is number {
   return (
@@ -31,11 +34,20 @@ function keyAction(value: object): PreviewAction | undefined {
     : undefined;
 }
 
+function appearanceAction(value: object): PreviewAction | undefined {
+  return Object.keys(value).length === 2 &&
+    'appearance' in value &&
+    isAppearance(value.appearance)
+    ? { type: 'appearance', appearance: value.appearance }
+    : undefined;
+}
+
 export function previewAction(value: unknown): PreviewAction | undefined {
   if (!value || typeof value !== 'object' || !('type' in value))
     return undefined;
   if (control(value.type))
     return Object.keys(value).length === 1 ? { type: value.type } : undefined;
+  if (value.type === 'appearance') return appearanceAction(value);
   return value.type === 'key' ? keyAction(value) : undefined;
 }
 
