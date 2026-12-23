@@ -44,13 +44,17 @@ it('renders an ADV canvas, nonce-bound script and controls without outside resou
   expect(html).toContain('RAM-only demo');
 });
 
-it('uses one canvas and one mapped keyboard across all four selected skins', () => {
+it('uses the same device and magnified canvas with one mapped keyboard across all skins', () => {
   for (const id of ['adv', 'classic', 'zero', 'screen'] as const) {
     const html = previewHtml('fixture', id);
     expect(html).toContain('data-appearance="' + id + '"');
     expect(html).toContain('value="' + id + '" selected');
     expect(html).toContain(appearances[id]);
-    expect(html.match(/<canvas /g)).toHaveLength(1);
+    expect(html.match(/<canvas /g)).toHaveLength(2);
+    expect(html).toContain('canvas id="lcd" width="240" height="135"');
+    expect(html).toContain('canvas id="zoom-lcd" width="240" height="135"');
+    expect(html).toContain('id="zoom-panel" data-zoom="1"');
+    expect(html).toContain('value="4">4×');
     expect(html.match(/class="key /g)).toHaveLength(56);
     expect(html).toContain('same ADV emulation and live session');
     expect(html).toContain('data-action="restart"');

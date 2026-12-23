@@ -151,8 +151,20 @@ export function previewHtml(
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; max-width: 860px; margin: auto; padding-bottom: 14px; border-bottom: 1px solid var(--vscode-panel-border); }
   h1 { font-size: 15px; font-weight: 600; margin: 0; }
   .badge { color: var(--vscode-descriptionForeground); font-size: 12px; }
-  main { max-width: 860px; margin: 24px auto; }
-  figure { margin: 0; }
+  main { max-width: 1040px; margin: 24px auto; }
+  figure { max-width: 860px; margin: 0 auto; }
+  .toolbar-options { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .zoom-panel[hidden] { display:none; }
+  .zoom-panel { margin:0 auto 24px; padding:12px; border:1px solid var(--vscode-panel-border); border-radius:8px; }
+  .zoom-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; }
+  .zoom-header h2 { font-size:14px; margin:0; }
+  .zoom-panel canvas { display:block; margin:0 auto; max-width:100%; height:auto; aspect-ratio:240 / 135; image-rendering:pixelated; background:#000; outline-offset:2px; }
+  .zoom-panel[data-zoom="2"] canvas { width:480px; }
+  .zoom-panel[data-zoom="3"] canvas { width:720px; }
+  .zoom-panel[data-zoom="4"] canvas { width:960px; }
+  .zoom-panel canvas:focus-visible { outline:2px solid var(--vscode-focusBorder); }
+  .zoom-hint { margin:10px 0 0; text-align:center; font-size:12px; color:var(--vscode-descriptionForeground); }
+
   .device { width: 100%; max-width: 760px; margin: 0 auto; container-type: inline-size; padding: 1.6%; border-radius: 3%; background: linear-gradient(145deg,#eeefef,#b8bdbf); color: #24292c; border: 2px solid #d5d9db; box-shadow: inset 0 0 0 2px #a5a9ac, 0 8px 0 #515759, 0 18px 28px #0005; }
   .top { display: grid; grid-template-columns: 25% 35% 36%; gap: 2%; align-items: center; padding: 1%; }
   .brand { display: grid; align-content: center; border: 1px solid #aeb5b7; border-radius: 7%; background: #e8ebeb; padding: 9%; font-weight: 700; font-size: 2.5cqw; line-height: 1.1; }
@@ -187,8 +199,9 @@ export function previewHtml(
 </style>
 </head>
 <body>
-<header class="toolbar"><h1>BasaltOS Simulator</h1><label class="appearance-picker" for="appearance">Appearance <select id="appearance" aria-label="Simulator appearance">${options}</select></label></header>
+<header class="toolbar"><h1>BasaltOS Simulator</h1><div class="toolbar-options"><label class="appearance-picker" for="appearance">Appearance <select id="appearance" aria-label="Simulator appearance">${options}</select></label><label class="appearance-picker" for="zoom">LCD zoom <select id="zoom" aria-label="LCD zoom"><option value="1">1× · Device</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select></label></div></header>
 <main>
+<section class="zoom-panel" id="zoom-panel" data-zoom="1" aria-label="Magnified live LCD" hidden><div class="zoom-header"><h2 id="zoom-title">Magnified LCD</h2><button id="zoom-close" type="button">Return to device</button></div><canvas id="zoom-lcd" width="240" height="135" tabindex="0" aria-label="Magnified live BasaltOS screen; click for keyboard input"></canvas><p class="zoom-hint">Same live frame · pixel-perfect scaling · fits available width. Click the enlarged display to type.</p></section>
 <figure>
 <div class="device" id="device" data-appearance="${appearance}" aria-label="Interactive BasaltOS simulator">
 <div class="top">

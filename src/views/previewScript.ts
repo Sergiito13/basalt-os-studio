@@ -4,6 +4,26 @@ export const previewScript = `// The webview is entirely local. No DOM HTML sink
 const api = acquireVsCodeApi();
 const canvas = document.getElementById('lcd');
 const context = canvas.getContext('2d');
+const zoomCanvas = document.getElementById('zoom-lcd');
+const zoomContext = zoomCanvas.getContext('2d');
+const zoomSelector = document.getElementById('zoom');
+const zoomPanel = document.getElementById('zoom-panel');
+const zoomTitle = document.getElementById('zoom-title');
+let zoom = '1';
+function mirror() {
+  if (zoom !== '1') zoomContext.drawImage(canvas,0,0);
+}
+function focusLCD() { (zoom === '1' ? canvas : zoomCanvas).focus(); }
+function setZoom(value, focus = false) {
+  if (!['1','2','3','4'].includes(value)) value = '1';
+  zoom = value; zoomSelector.value = value; zoomPanel.dataset.zoom = value;
+  zoomPanel.hidden = value === '1';
+  zoomTitle.textContent = 'Magnified LCD · '+value+'×';
+  if (zoomPanel.hidden) zoomContext.clearRect(0,0,240,135); else mirror();
+  if (focus) focusLCD();
+}
+zoomSelector.addEventListener('change', () => setZoom(zoomSelector.value, true));
+document.getElementById('zoom-close').addEventListener('click', () => setZoom('1', true));
 const status = document.getElementById('status');
 const selector = document.getElementById('appearance');
 const device = document.getElementById('device');
@@ -32,7 +52,7 @@ function state(value) {
       : !running;
   }
   for (const button of keys) button.disabled = !running || button.dataset.key === 'unsupported';
-  if (!running) { context.clearRect(0,0,240,135); shift = fn = false; modifiers(); }
+  if (!running) { context.clearRect(0,0,240,135); zoomContext.clearRect(0,0,240,135); shift = fn = false; modifiers(); }
 }
 function modifiers() {
   document.getElementById('shift').setAttribute('aria-pressed',String(shift));
@@ -52,6 +72,7 @@ function draw(encoded) {
     image.data[j+3] = 255;
   }
   context.putImageData(image,0,0);
+  mirror();
 }
 function send(code) {
   if (running) api.postMessage({type:'key',code});
@@ -59,7 +80,7 @@ function send(code) {
 const fnKeys = {49:132,50:133,59:130,44:128,46:131,47:129,27:134};
 const shifted = {49:33,50:64,51:35,52:36,53:37,54:94,55:38,56:42,57:40,48:41,45:95,61:43,91:123,93:125,92:124,59:58,39:34,44:60,46:62,47:63};
 for (const button of controls) button.addEventListener('click', () => {
-  api.postMessage({type:button.dataset.action}); canvas.focus();
+  api.postMessage({type:button.dataset.action}); focusLCD();
 });
 for (const button of keys) button.addEventListener('click', () => {
   const value = button.dataset.key;
@@ -72,15 +93,17 @@ for (const button of keys) button.addEventListener('click', () => {
     else if (shift) code = code>=97 && code<=122 ? code-32 : shifted[code] ?? code;
     send(code); fn = false;
   }
-  modifiers(); canvas.focus();
+  modifiers(); focusLCD();
 });
 const special = {Enter:13,Backspace:8,Tab:9,Escape:27,ArrowLeft:128,ArrowRight:129,ArrowUp:130,ArrowDown:131,F1:132,F2:133};
-canvas.addEventListener('keydown', (event) => {
+function keyDown(event) {
   if (!running || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || (event.key === 'Tab' && event.shiftKey)) return;
   const code = special[event.key] ?? (event.key.length === 1 ? event.key.charCodeAt(0) : 0);
   if (!code || (code>126 && code<128) || code>134) return;
   event.preventDefault(); send(code);
-});
+}
+canvas.addEventListener('keydown', keyDown);
+zoomCanvas.addEventListener('keydown', keyDown);
 window.addEventListener('message', ({data}) => {
   if (data?.type === 'appearance') appearance(data.appearance);
   if (data?.type === 'status') state(data.status);
