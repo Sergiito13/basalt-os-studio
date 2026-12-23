@@ -27,6 +27,7 @@ import {
   faceTexture,
   plane,
 } from './advArtwork';
+import { addBottomArtwork } from './advBottomArtwork';
 import { addAdvDetails } from './advDetails';
 import {
   createKeyMotion,
@@ -175,6 +176,7 @@ export async function initialize(host: HTMLElement) {
   group.add(labels);
   addFaceArtwork(group);
   addSideArtwork(group);
+  addBottomArtwork(group);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enablePan = false;
   controls.minDistance = 70;
@@ -197,16 +199,6 @@ export async function initialize(host: HTMLElement) {
     target.userData.index = i;
     keys.add(target);
   }
-  const markers = [28, 29].map((index) => {
-    const mark = new Mesh(
-      new PlaneGeometry(3.3, 1.8),
-      new MeshBasicMaterial({ color: index === 28 ? '#ff8b38' : '#3aaef0' }),
-    );
-    const center = keyCenter(index);
-    mark.position.set(center.x, center.y, 8.08);
-    group.add(mark);
-    return { mark, button: buttons[index] };
-  });
   function pickIndex(event: PointerEvent): number | undefined {
     if (camera.position.z <= 0) return undefined;
     const rect = renderer.domElement.getBoundingClientRect();
@@ -225,11 +217,12 @@ export async function initialize(host: HTMLElement) {
   renderer.domElement.addEventListener('pointerdown', (event) => {
     down = new Vector2(event.clientX, event.clientY);
     const index = pickIndex(event);
-    if (index !== undefined) keyMotion.press(index);
+    if (index !== undefined && keyMotion.press(index))
+      renderer.shadowMap.needsUpdate = true;
     render();
   });
   renderer.domElement.addEventListener('pointerup', (event) => {
-    keyMotion.release();
+    if (keyMotion.release()) renderer.shadowMap.needsUpdate = true;
     if (down.distanceTo(new Vector2(event.clientX, event.clientY)) <= 5) {
       const index = pickIndex(event);
       if (index !== undefined) buttons[index]?.click();
@@ -238,17 +231,23 @@ export async function initialize(host: HTMLElement) {
     render();
   });
   renderer.domElement.addEventListener('pointercancel', () => {
-    keyMotion.release();
+    if (keyMotion.release()) renderer.shadowMap.needsUpdate = true;
     render();
   });
   renderer.domElement.addEventListener('pointerleave', () => {
-    keyMotion.release();
+    if (keyMotion.release()) renderer.shadowMap.needsUpdate = true;
     render();
   });
   function render() {
     if (host.closest('[hidden]')) return;
-    for (const { mark, button } of markers)
-      mark.visible = button?.getAttribute('aria-pressed') === 'true';
+    if (
+      keyMotion.setLatched(
+        [28, 29].filter(
+          (index) => buttons[index]?.getAttribute('aria-pressed') === 'true',
+        ),
+      )
+    )
+      renderer.shadowMap.needsUpdate = true;
     texture.needsUpdate = true;
     renderer.render(scene, camera);
   }

@@ -16,6 +16,7 @@ const required = [
   'extension/dist/views/advScene.js',
   'extension/dist/views/advDetails.js',
   'extension/dist/views/advArtwork.js',
+  'extension/dist/views/advBottomArtwork.js',
   'extension/dist/views/advKeyMotion.js',
   'extension/dist/extension.js',
   'extension/dist/core/studioIds.js',

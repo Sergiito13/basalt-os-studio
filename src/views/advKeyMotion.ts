@@ -35,23 +35,46 @@ export function createKeyMotion(geometry: BufferGeometry) {
     const index = keyAt(positions.getX(i), positions.getY(i));
     if (index !== undefined) vertices[index]?.push({ index: i, z });
   }
-  let active: number | undefined;
-  function release() {
-    if (active === undefined) return;
-    for (const vertex of vertices[active] ?? [])
-      positions.setZ(vertex.index, vertex.z);
-    positions.needsUpdate = true;
-    active = undefined;
+  let transient: number | undefined;
+  let held = new Set<number>();
+  let visible = new Set<number>();
+  function valid(index: number) {
+    return Number.isInteger(index) && index >= 0 && index < keyCount;
+  }
+  function move(index: number, depth: number) {
+    for (const vertex of vertices[index] ?? [])
+      positions.setZ(vertex.index, vertex.z - depth);
+  }
+  function synchronize() {
+    const desired = new Set(held);
+    if (transient !== undefined) desired.add(transient);
+    let changed = false;
+    for (const index of visible) {
+      if (desired.has(index)) continue;
+      move(index, 0);
+      changed = true;
+    }
+    for (const index of desired) {
+      if (visible.has(index)) continue;
+      move(index, 0.55);
+      changed = true;
+    }
+    if (changed) positions.needsUpdate = true;
+    visible = desired;
+    return changed;
   }
   return {
     press(index: number) {
-      release();
-      if (!Number.isInteger(index) || index < 0 || index >= keyCount) return;
-      active = index;
-      for (const vertex of vertices[index] ?? [])
-        positions.setZ(vertex.index, vertex.z - 0.35);
-      positions.needsUpdate = true;
+      transient = valid(index) ? index : undefined;
+      return synchronize();
     },
-    release,
+    setLatched(indices: readonly number[]) {
+      held = new Set(indices.filter(valid));
+      return synchronize();
+    },
+    release() {
+      transient = undefined;
+      return synchronize();
+    },
   };
 }

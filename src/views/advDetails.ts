@@ -191,6 +191,78 @@ function screws(root: Group) {
     box(g, 0.33, 1.6, 0.09, 0, 0, 0.2, dark);
   }
 }
+// The rear edge of the bottom shell contains four dark recessed inserts and
+// two brass collars; the two central holes align with the front fasteners.
+// Coordinates were measured from the official underside cavities.
+function bottomDisk(
+  group: Group,
+  radius: number,
+  depth: number,
+  z: number,
+  material: MeshStandardMaterial,
+) {
+  const mesh = new Mesh(
+    new CylinderGeometry(radius, radius, depth, 32),
+    material,
+  );
+  mesh.rotation.x = Math.PI / 2;
+  mesh.position.z = z;
+  group.add(mesh);
+}
+function bottomRing(
+  group: Group,
+  radius: number,
+  thickness: number,
+  z: number,
+  material: MeshStandardMaterial,
+) {
+  const mesh = new Mesh(new TorusGeometry(radius, thickness, 10, 32), material);
+  mesh.position.z = z;
+  group.add(mesh);
+}
+function bottomPosition(root: Group, x: number, y: number) {
+  const group = new Group();
+  group.position.set(x, y, -9);
+  root.add(group);
+  return group;
+}
+export function addBottomDetails(root: Group) {
+  const base = new Group();
+  base.name = 'Base inserts and fasteners (visual)';
+  root.add(base);
+  const rubber = new MeshStandardMaterial({
+    color: '#151617',
+    roughness: 0.95,
+  });
+  const rimMaterial = new MeshStandardMaterial({
+    color: '#343638',
+    roughness: 0.8,
+  });
+  const brass = new MeshStandardMaterial({
+    color: '#c3a86f',
+    metalness: 0.68,
+    roughness: 0.38,
+  });
+  for (const x of [-36, -19.5, 19.5, 36]) {
+    const insert = bottomPosition(base, x, 22.5);
+    bottomRing(insert, 2.45, 0.27, 0.18, rimMaterial);
+    bottomDisk(insert, 2.35, 0.65, 1.05, rubber);
+    bottomRing(insert, 1.9, 0.14, 0.78, dark);
+  }
+  for (const x of [-28.5, 28.5]) {
+    const collar = bottomPosition(base, x, 22.5);
+    bottomRing(collar, 1.04, 0.26, 0.3, brass);
+    bottomDisk(collar, 0.8, 0.2, 0.65, dark);
+  }
+  for (const x of [-29.1, 12.8]) {
+    const screw = bottomPosition(base, x, 8.3);
+    bottomRing(screw, 1.7, 0.22, 0.17, rimMaterial);
+    bottomDisk(screw, 1.37, 0.33, 0.35, metal);
+    box(screw, 1.45, 0.27, 0.085, 0, 0, 0.15, dark);
+    box(screw, 0.27, 1.45, 0.085, 0, 0, 0.15, dark);
+  }
+}
+
 export function addAdvDetails(root: Group) {
   usb(root);
   grove(root);
@@ -199,4 +271,5 @@ export function addAdvDetails(root: Group) {
   expansion(root);
   perforations(root);
   screws(root);
+  addBottomDetails(root);
 }

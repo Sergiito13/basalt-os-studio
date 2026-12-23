@@ -123,7 +123,7 @@ it('loads the real assembled CAD, creates a bounded renderer and disposes resour
   expect(renderer.setSize).toHaveBeenCalledWith(760, 480, false);
   expect(renderer.render).toHaveBeenCalled();
   expect(f.ctx.fillText).toHaveBeenCalled();
-  expect(f.ctx.arc).toHaveBeenCalledTimes(11);
+  expect(f.ctx.arc).toHaveBeenCalledTimes(13);
   expect(f.ctx.rotate).toHaveBeenCalledTimes(4);
   f.windowListeners.get('message')?.();
   expect(f.keys[28]?.getAttribute).toHaveBeenCalledWith('aria-pressed');

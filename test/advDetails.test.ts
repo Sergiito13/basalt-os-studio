@@ -18,6 +18,7 @@ it('places passive connector models on the corresponding CAD faces', () => {
     'Expansion receptacle (visual)',
     'Speaker grille (visual)',
     'Face screws (visual)',
+    'Base inserts and fasteners (visual)',
   ]);
   expect(group.getObjectByName('USB-C (visual)')?.position.x).toBeGreaterThan(
     42,
@@ -50,11 +51,49 @@ it('depresses and restores only the selected real CAD key cap', () => {
   for (const i of changed) {
     expect(Math.abs(positions.getX(i) - center.x)).toBeLessThanOrEqual(2.48);
     expect(Math.abs(positions.getY(i) - center.y)).toBeLessThanOrEqual(1.73);
-    expect(positions.getZ(i)).toBeCloseTo((before[i * 3 + 2] ?? 0) - 0.35, 4);
+    expect(positions.getZ(i)).toBeCloseTo((before[i * 3 + 2] ?? 0) - 0.55, 4);
   }
   motion.release();
   expect(Array.from(positions.array)).toEqual(before);
   motion.press(-1);
   expect(Array.from(positions.array)).toEqual(before);
+  geometry.dispose();
+});
+
+it('keeps both modifiers physically depressed across temporary key presses', () => {
+  const geometry = new STLLoader().parse(
+    Uint8Array.from(readFileSync('media/cardputer-adv.stl')).buffer,
+  );
+  geometry.rotateZ(-Math.PI / 2);
+  const positions = geometry.getAttribute('position');
+  const originals = Array.from(positions.array);
+  const motion = createKeyMotion(geometry);
+  function lowered(index: number) {
+    const center = keyCenter(index);
+    for (let i = 0; i < 39168 * 3; i++) {
+      if (
+        Math.abs(positions.getX(i) - center.x) > 2.48 ||
+        Math.abs(positions.getY(i) - center.y) > 1.73
+      )
+        continue;
+      if (positions.getZ(i) < (originals[i * 3 + 2] ?? 0) - 0.1) return true;
+    }
+    return false;
+  }
+  expect(motion.setLatched([28, 29])).toBe(true);
+  expect(lowered(28)).toBe(true);
+  expect(lowered(29)).toBe(true);
+  expect(motion.setLatched([28, 29])).toBe(false);
+  motion.press(53);
+  expect(lowered(53)).toBe(true);
+  motion.release();
+  expect(lowered(53)).toBe(false);
+  expect(lowered(28)).toBe(true);
+  expect(lowered(29)).toBe(true);
+  motion.setLatched([29]);
+  expect(lowered(28)).toBe(false);
+  expect(lowered(29)).toBe(true);
+  motion.setLatched([]);
+  expect(Array.from(positions.array)).toEqual(originals);
   geometry.dispose();
 });
