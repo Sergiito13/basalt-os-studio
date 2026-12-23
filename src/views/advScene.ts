@@ -3,14 +3,17 @@ import {
   CanvasTexture,
   DirectionalLight,
   Group,
+  HemisphereLight,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   NearestFilter,
+  PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   Raycaster,
   Scene,
+  ShadowMaterial,
   SRGBColorSpace,
   Vector2,
   WebGLRenderer,
@@ -18,64 +21,45 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 
+import {
+  addFaceArtwork,
+  addSideArtwork,
+  faceTexture,
+  plane,
+} from './advArtwork';
+import { addAdvDetails } from './advDetails';
+import {
+  createKeyMotion,
+  keyCenter,
+  keyCount,
+  keyPitch,
+  rowPitch,
+} from './advKeyMotion';
+
 // The six official assembly components share the manufacturer's millimeter
 // coordinates (X=vertical across the face, Y=horizontal, Z=thickness).
 
-const keyPitch = 5.8;
-const rowPitch = 7.5;
-const topRow = 0;
-
-function legendColor(button: HTMLButtonElement) {
-  if (button.classList.contains('orange'))
-    return { background: '#ee632b', foreground: '#fff' };
-  if (button.classList.contains('blue'))
-    return { background: '#177aac', foreground: '#fff' };
-  if (button.classList.contains('green'))
-    return { background: '#55c9a7', foreground: '#171717' };
-  return { background: '#eeeeea', foreground: '#171717' };
-}
-
-function faceTexture(buttons: HTMLButtonElement[]) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1680;
-  canvas.height = 1080;
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('2D texture unavailable');
-  context.scale(20, 20);
-  context.translate(42, 27);
-  context.font = 'bold 2.2px Arial';
-  context.textAlign = 'center';
-  for (const [index, button] of buttons.entries()) {
-    const col = index % 14;
-    const row = Math.floor(index / 14);
-    const x = (col - 6.5) * keyPitch;
-    const y = topRow + row * rowPitch - 3.2;
-    const style = legendColor(button);
-    context.fillStyle = style.background;
-    context.fillRect(x - keyPitch / 2, y - 1.5, keyPitch, 3);
-    context.fillStyle = style.foreground;
-    const primary = button.querySelector('b')?.textContent ?? '';
-    context.fillText(primary, x, y + 0.8, 4.8);
-    const secondary = button.querySelector('em')?.textContent ?? '';
-    context.font = 'bold 1.2px Arial';
-    context.fillStyle = '#187d9e';
-    context.fillText(secondary, x + 1.8, y - 0.2, 1.8);
-    context.font = 'bold 2.2px Arial';
+// The uncolored original CAD exposes a narrow LCD subassembly edge at the
+// rear. Its exterior-facing faces match the surrounding light housing.
+function rearTrimGroups(
+  geometry: ReturnType<STLLoader['parse']>,
+  start: number,
+  count: number,
+) {
+  const vertices = geometry.getAttribute('position');
+  let first = start;
+  let material = 5;
+  for (let i = start; i < start + count; i += 3) {
+    const exterior =
+      (vertices.getX(i) + vertices.getX(i + 1) + vertices.getX(i + 2)) / 3 <
+      -26.4;
+    const next = exterior ? 1 : 5;
+    if (next === material) continue;
+    if (i > first) geometry.addGroup(first, i - first, material);
+    first = i;
+    material = next;
   }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  return texture;
-}
-
-function plane(width: number, height: number, texture: CanvasTexture) {
-  return new Mesh(
-    new PlaneGeometry(width, height),
-    new MeshBasicMaterial({
-      map: texture,
-      transparent: true,
-      depthWrite: false,
-    }),
-  );
+  geometry.addGroup(first, start + count - first, material);
 }
 
 function assemblyMaterials(geometry: ReturnType<STLLoader['parse']>) {
@@ -90,7 +74,8 @@ function assemblyMaterials(geometry: ReturnType<STLLoader['parse']>) {
   ];
   let start = 0;
   for (const [index, count] of partCounts.entries()) {
-    geometry.addGroup(start, count * 3, index);
+    if (index === 5) rearTrimGroups(geometry, start, count * 3);
+    else geometry.addGroup(start, count * 3, index);
     start += count * 3;
   }
   if (start !== geometry.getAttribute('position').count)
@@ -99,69 +84,40 @@ function assemblyMaterials(geometry: ReturnType<STLLoader['parse']>) {
     (color) => new MeshStandardMaterial({ color, roughness: 0.72 }),
   );
 }
-function addLabel(
-  group: Group,
-  text: string,
-  width: number,
-  height: number,
-  x: number,
-  y: number,
-  z: number,
-) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.fillStyle = '#f2f2ef';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#171a1c';
-  if (text === 'ADV') {
-    ctx.font = '50px Arial';
-    ctx.fillText('CARDPUTER', 384, 60);
-    ctx.font = 'bold 132px Arial';
-    ctx.fillText('ADV', 384, 182);
-    ctx.fillStyle = '#16b9c9';
-    for (const [px, py] of [
-      [16, 16],
-      [730, 16],
-      [16, 225],
-      [730, 225],
-    ])
-      ctx.fillRect(px ?? 0, py ?? 0, 20, 12);
-    ctx.fillStyle = '#ef612b';
-    ctx.fillRect(376, 196, 16, 36);
-  } else {
-    ctx.textAlign = 'left';
-    ctx.font = 'bold 52px Arial';
-    ctx.fillText('STAMP', 22, 65);
-    ctx.fillStyle = '#ce2929';
-    ctx.fillText('S3A', 205, 65);
-    ctx.fillStyle = '#1885bb';
-    ctx.font = 'bold 28px Arial';
-    ctx.fillText('ESP32-S3', 360, 42);
-    ctx.fillText('3D ANT', 560, 42);
-    ctx.fillStyle = '#252729';
-    ctx.font = 'bold 35px Arial';
-    ctx.fillText('USB', 30, 121);
-    ctx.fillText('GPIO', 150, 121);
-    ctx.fillText('BTN', 290, 121);
-    ctx.fillText('ADC', 420, 121);
-    ctx.fillText('RST', 550, 121);
-    const swatches = ['#22b3ca', '#21aaaf', '#edcc4d', '#dd7290', '#4cbfa8'];
-    for (let i = 0; i < 10; i++) {
-      ctx.fillStyle = swatches[i % swatches.length] ?? '#aaa';
-      ctx.beginPath();
-      ctx.arc(40 + i * 75, 186, 26, 0, 2 * Math.PI);
-      ctx.fill();
-    }
-  }
-  const tex = new CanvasTexture(canvas);
-  tex.colorSpace = SRGBColorSpace;
-  const mesh = plane(width, height, tex);
-  mesh.position.set(x, y, z);
-  group.add(mesh);
+function addLighting(scene: Scene, renderer: WebGLRenderer) {
+  scene.add(new AmbientLight(0xffffff, 0.6));
+  scene.add(new HemisphereLight(0xf2f5ff, 0x7d7770, 0.9));
+  const light = new DirectionalLight(0xfff3e4, 2.2);
+  light.position.set(-34, 45, 130);
+  light.castShadow = true;
+  light.shadow.mapSize.set(1024, 1024);
+  Object.assign(light.shadow.camera, {
+    left: -72,
+    right: 72,
+    top: 72,
+    bottom: -72,
+    near: 1,
+    far: 270,
+  });
+  light.shadow.bias = -0.00025;
+  light.shadow.normalBias = 0.06;
+  light.shadow.radius = 3;
+  light.shadow.camera.updateProjectionMatrix();
+  scene.add(light);
+  const fill = new DirectionalLight(0xd0e0ff, 0.65);
+  fill.position.set(80, -70, -30);
+  scene.add(fill);
+  const floor = new Mesh(
+    new PlaneGeometry(190, 160),
+    new ShadowMaterial({ opacity: 0.17 }),
+  );
+  floor.position.z = -9.6;
+  floor.receiveShadow = true;
+  scene.add(floor);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 }
 
 export async function initialize(host: HTMLElement) {
@@ -170,7 +126,7 @@ export async function initialize(host: HTMLElement) {
   const buttons = Array.from(
     document.querySelectorAll<HTMLButtonElement>('.keyboard [data-key]'),
   );
-  if (!model || !lcd || buttons.length !== 56)
+  if (!model || !lcd || buttons.length !== keyCount)
     throw new Error('Incomplete scene');
   const response = await fetch(model);
   if (!response.ok) throw new Error('CAD unavailable');
@@ -181,7 +137,7 @@ export async function initialize(host: HTMLElement) {
   geometry.rotateZ(-Math.PI / 2);
   const scene = new Scene();
   const camera = new PerspectiveCamera(38, 1, 0.1, 500);
-  camera.position.set(0, -34, 120);
+  camera.position.set(0, -36, 112);
   camera.up.set(0, 1, 0);
   const renderer = new WebGLRenderer({
     antialias: true,
@@ -197,14 +153,13 @@ export async function initialize(host: HTMLElement) {
   host.append(renderer.domElement);
   const group = new Group();
   scene.add(group);
-  group.add(new Mesh(geometry, materials));
-  scene.add(new AmbientLight(0xffffff, 1.25));
-  const light = new DirectionalLight(0xffffff, 2.0);
-  light.position.set(-60, 80, 120);
-  scene.add(light);
-  const fill = new DirectionalLight(0xc9d9ff, 1.0);
-  fill.position.set(80, -70, -30);
-  scene.add(fill);
+  const shell = new Mesh(geometry, materials);
+  shell.castShadow = true;
+  shell.receiveShadow = true;
+  group.add(shell);
+  addAdvDetails(group);
+  addLighting(scene, renderer);
+  const keyMotion = createKeyMotion(geometry);
   const texture = new CanvasTexture(lcd);
   texture.colorSpace = SRGBColorSpace;
   texture.magFilter = NearestFilter;
@@ -218,8 +173,8 @@ export async function initialize(host: HTMLElement) {
   const labels = plane(84, 54, faceTexture(buttons));
   labels.position.z = 7.9;
   group.add(labels);
-  addLabel(group, 'ADV', 17, 12, -32, 17, 10.7);
-  addLabel(group, 'STAMP S3A', 22, 16, 27.8, 16.4, 10.8);
+  addFaceArtwork(group);
+  addSideArtwork(group);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enablePan = false;
   controls.minDistance = 70;
@@ -237,11 +192,8 @@ export async function initialize(host: HTMLElement) {
       new PlaneGeometry(keyPitch, rowPitch),
       new MeshBasicMaterial({ visible: false }),
     );
-    target.position.set(
-      ((i % 14) - 6.5) * keyPitch,
-      -Math.floor(i / 14) * rowPitch + 1,
-      8.15,
-    );
+    const center = keyCenter(i);
+    target.position.set(center.x, center.y + 1, 8.15);
     target.userData.index = i;
     keys.add(target);
   }
@@ -250,21 +202,13 @@ export async function initialize(host: HTMLElement) {
       new PlaneGeometry(3.3, 1.8),
       new MeshBasicMaterial({ color: index === 28 ? '#ff8b38' : '#3aaef0' }),
     );
-    mark.position.set(
-      ((index % 14) - 6.5) * keyPitch,
-      -Math.floor(index / 14) * rowPitch,
-      8.08,
-    );
+    const center = keyCenter(index);
+    mark.position.set(center.x, center.y, 8.08);
     group.add(mark);
     return { mark, button: buttons[index] };
   });
-  let down = new Vector2();
-  renderer.domElement.addEventListener('pointerdown', (event) => {
-    down = new Vector2(event.clientX, event.clientY);
-  });
-  renderer.domElement.addEventListener('pointerup', (event) => {
-    if (down.distanceTo(new Vector2(event.clientX, event.clientY)) > 5) return;
-    if (camera.position.z <= 0) return;
+  function pickIndex(event: PointerEvent): number | undefined {
+    if (camera.position.z <= 0) return undefined;
     const rect = renderer.domElement.getBoundingClientRect();
     pick.set(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -272,10 +216,33 @@ export async function initialize(host: HTMLElement) {
     );
     ray.setFromCamera(pick, camera);
     const hit = ray.intersectObjects(keys.children)[0];
-    if (!hit) return;
-    const index: unknown = hit.object.userData.index;
-    if (typeof index === 'number') buttons[index]?.click();
+    const index: unknown = hit?.object.userData.index;
+    return typeof index === 'number' && !buttons[index]?.disabled
+      ? index
+      : undefined;
+  }
+  let down = new Vector2();
+  renderer.domElement.addEventListener('pointerdown', (event) => {
+    down = new Vector2(event.clientX, event.clientY);
+    const index = pickIndex(event);
+    if (index !== undefined) keyMotion.press(index);
+    render();
+  });
+  renderer.domElement.addEventListener('pointerup', (event) => {
+    keyMotion.release();
+    if (down.distanceTo(new Vector2(event.clientX, event.clientY)) <= 5) {
+      const index = pickIndex(event);
+      if (index !== undefined) buttons[index]?.click();
+    }
     renderer.domElement.focus();
+    render();
+  });
+  renderer.domElement.addEventListener('pointercancel', () => {
+    keyMotion.release();
+    render();
+  });
+  renderer.domElement.addEventListener('pointerleave', () => {
+    keyMotion.release();
     render();
   });
   function render() {

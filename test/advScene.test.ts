@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { initialize } from '../src/views/advScene';
 
 const renderer = vi.hoisted(() => ({
+  shadowMap: { enabled: false, type: 0, autoUpdate: true, needsUpdate: false },
   render: vi.fn(),
   setSize: vi.fn(),
   setPixelRatio: vi.fn(),
@@ -52,9 +53,18 @@ function fixture() {
     beginPath: vi.fn(),
     arc: vi.fn(),
     fill: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    rotate: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    closePath: vi.fn(),
+    stroke: vi.fn(),
+    ellipse: vi.fn(),
   };
   const canvas = { width: 240, height: 135, getContext: vi.fn(() => ctx) };
   const keys = Array.from({ length: 56 }, (_, i) => ({
+    dataset: { key: i === 13 ? '8' : i === 41 ? '13' : '97' },
     classList: {
       contains: (color: string) => ['orange', 'blue', 'green'][i] === color,
     },
@@ -113,7 +123,8 @@ it('loads the real assembled CAD, creates a bounded renderer and disposes resour
   expect(renderer.setSize).toHaveBeenCalledWith(760, 480, false);
   expect(renderer.render).toHaveBeenCalled();
   expect(f.ctx.fillText).toHaveBeenCalled();
-  expect(f.ctx.arc).toHaveBeenCalledTimes(10);
+  expect(f.ctx.arc).toHaveBeenCalledTimes(11);
+  expect(f.ctx.rotate).toHaveBeenCalledTimes(4);
   f.windowListeners.get('message')?.();
   expect(f.keys[28]?.getAttribute).toHaveBeenCalledWith('aria-pressed');
   f.windowListeners.get('pagehide')?.();
