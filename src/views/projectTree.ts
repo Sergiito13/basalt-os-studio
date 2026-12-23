@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 
+import type { BuildRecord } from '../core/buildTypes';
 import { studioIds } from '../core/studioIds';
 import type { ProjectStatus } from '../workspace/projectDetection';
+import { buildTreeItems } from './buildTreeItems';
 
 const descriptions: Record<ProjectStatus, string> = {
   recognized: 'BasaltOS project',
@@ -41,6 +43,7 @@ export class ProjectTree
   constructor(
     private readonly folders: () => readonly vscode.WorkspaceFolder[],
     private readonly detect: (root: string) => Promise<ProjectStatus>,
+    private readonly buildRecords: () => readonly BuildRecord[] = () => [],
   ) {}
 
   refresh(): void {
@@ -81,7 +84,7 @@ export class ProjectTree
           entry('Open native simulator', 'play', studioIds.launchSimulator),
         ];
       case 'studio-firmware':
-        return [entry('Firmware tools not implemented', 'info')];
+        return buildTreeItems(this.buildRecords());
       case 'studio-device':
         return [entry('Device status not checked', 'info')];
       default:

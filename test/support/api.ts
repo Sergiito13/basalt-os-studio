@@ -96,6 +96,8 @@ export function editorApi() {
         return [];
       },
       executeTask: vi.fn(),
+      onDidEndTaskProcess: vi.fn(() => disposable),
+      onDidEndTask: vi.fn(() => disposable),
     },
     commands: { registerCommand: vi.fn(() => disposable) },
   };

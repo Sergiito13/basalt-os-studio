@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- BSST-007 - explicit local compilation and test center with verified task results, offline Cardputer ADV profiles and app flash reserve.
+
 - BSST-006 - four persistent simulator appearance modes without restarting or changing the embedded simulation.
 
 - BSST-005 - real local RGB565 simulator bridge, virtual and physical keyboard input, and managed Start/Stop/Restart controls.

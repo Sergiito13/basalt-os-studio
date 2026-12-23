@@ -68,6 +68,50 @@ exports.run = async function () {
   }
   assert.ok(commands.includes('basaltStudio.simulator.preview'));
   assert.ok(commands.includes('basaltStudio.simulator.buildBridge'));
+  for (const id of ['firmware.build', 'tests.buildHost', 'tests.runHost'])
+    assert.ok(commands.includes('basaltStudio.' + id));
+  if (process.env.BSST_BUILD_HOST_FIXTURE) {
+    const { BuildCenter } = require('../dist/build/buildCenter.js');
+    const center = new BuildCenter(
+      () => {},
+      () => false,
+    );
+    async function result(operation) {
+      const limit = Date.now() + 20000;
+      let record;
+      while (Date.now() < limit) {
+        record = center
+          .records()
+          .find((r) => r.operation === operation && r.status !== 'running');
+        if (record) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      assert.equal(
+        record?.status,
+        'passed',
+        'Build center task failed: ' + operation + ' ' + JSON.stringify(record),
+      );
+      return record;
+    }
+    try {
+      await assertTaskCompletes('configure');
+      await center.host('hostBuild');
+      await result('hostBuild');
+      await center.host('hostTests');
+      const record = await result('hostTests');
+      assert.deepEqual(record.tests, {
+        tests: 1,
+        failed: 0,
+        skipped: 0,
+        disabled: 0,
+      });
+      console.log(
+        'Actual build center CMake/CTest task chain and JUnit summary verified.',
+      );
+    } finally {
+      center.dispose();
+    }
+  }
   const bridgeRoot = process.env.BSST_BRIDGE_HOST_ROOT;
   if (bridgeRoot) {
     const { planSimulator } = require('../dist/simulator/desktopSimulator.js');

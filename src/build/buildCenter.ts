@@ -1,0 +1,274 @@
+import { randomUUID } from 'node:crypto';
+
+import * as vscode from 'vscode';
+
+import {
+  type BuildOperation,
+  type BuildRecord,
+  type BuildStatus,
+  buildTaskType,
+  firmwareProfiles,
+  isFirmwareProfile,
+  operationLabel,
+} from '../core/buildTypes';
+import { studioIds } from '../core/studioIds';
+import {
+  recognized,
+  releaseProject,
+  reserveProject,
+  selectProject,
+  stillOpen,
+} from '../simulator/simulatorCommands';
+import { type BuildPlan, planBuild } from './buildPlan';
+import {
+  cleanupResult,
+  readFirmwareMetrics,
+  readTestMetrics,
+} from './buildResults';
+
+type Run = {
+  id: string;
+  folder: vscode.WorkspaceFolder;
+  operation: BuildOperation;
+  result?: string;
+  execution?: vscode.TaskExecution;
+};
+
+export class BuildCenter implements vscode.Disposable {
+  private readonly runs = new Map<string, Run>();
+  private readonly results = new Map<string, BuildRecord>();
+  private readonly listeners: vscode.Disposable[];
+  private disposed = false;
+
+  constructor(
+    private readonly refresh: () => void,
+    private readonly previewActive: (folder: vscode.WorkspaceFolder) => boolean,
+    private readonly planner = planBuild,
+    private readonly pickProfile: () => PromiseLike<string | undefined> = () =>
+      vscode.window.showQuickPick([...firmwareProfiles], {
+        placeHolder: 'Choose offline Cardputer ADV build profile',
+      }),
+  ) {
+    this.listeners = [
+      vscode.tasks.onDidEndTaskProcess(({ execution, exitCode }) => {
+        const run = this.find(execution);
+        if (run)
+          void this.finish(
+            run,
+            exitCode === undefined
+              ? 'cancelled'
+              : exitCode === 0
+                ? 'passed'
+                : 'failed',
+            exitCode,
+          );
+      }),
+      vscode.tasks.onDidEndTask(({ execution }) => {
+        // A task cancelled before the process starts has no process-exit event.
+        const run = this.find(execution);
+        if (run)
+          setTimeout(() => {
+            if (this.runs.has(run.id)) void this.finish(run, 'cancelled');
+          }, 0);
+      }),
+    ];
+  }
+
+  commands(): vscode.Disposable[] {
+    return [
+      vscode.commands.registerCommand(studioIds.buildFirmware, () =>
+        this.firmware(),
+      ),
+      vscode.commands.registerCommand(studioIds.buildHost, () =>
+        this.host('hostBuild'),
+      ),
+      vscode.commands.registerCommand(studioIds.runHostTests, () =>
+        this.host('hostTests'),
+      ),
+    ];
+  }
+
+  records(): readonly BuildRecord[] {
+    return [...this.results.values()];
+  }
+
+  async host(operation: 'hostBuild' | 'hostTests'): Promise<void> {
+    if (!vscode.workspace.isTrusted || this.disposed) return;
+    const folder = await selectProject();
+    if (folder) await this.start(folder, operation);
+  }
+
+  async firmware(): Promise<void> {
+    if (!vscode.workspace.isTrusted || this.disposed) return;
+    const folder = await selectProject();
+    if (!folder) return;
+    const profile = await this.pickProfile();
+    if (isFirmwareProfile(profile)) await this.start(folder, profile);
+  }
+
+  private find(execution: vscode.TaskExecution): Run | undefined {
+    const definition = execution.task.definition;
+    if (definition.type !== buildTaskType || typeof definition.run !== 'string')
+      return undefined;
+    const run = this.runs.get(definition.run);
+    return run &&
+      definition.project === run.folder.uri.toString() &&
+      definition.operation === run.operation
+      ? run
+      : undefined;
+  }
+
+  private record(
+    run: Run,
+    status: BuildStatus,
+    details: Omit<
+      Partial<BuildRecord>,
+      'project' | 'name' | 'operation' | 'status'
+    > = {},
+  ): void {
+    if (this.disposed || !stillOpen(run.folder)) return;
+    const project = run.folder.uri.toString();
+    this.results.set(project + ':' + run.operation, {
+      project,
+      name: run.folder.name,
+      operation: run.operation,
+      status,
+      ...details,
+    });
+    this.refresh();
+  }
+
+  private stillAllowed(folder: vscode.WorkspaceFolder): boolean {
+    return !this.disposed && stillOpen(folder) && !this.previewActive(folder);
+  }
+
+  private async start(
+    folder: vscode.WorkspaceFolder,
+    operation: BuildOperation,
+  ): Promise<void> {
+    if (!stillOpen(folder) || !(await recognized(folder))) return;
+    if (!this.stillAllowed(folder) || !reserveProject(folder)) {
+      void vscode.window.showWarningMessage(
+        'Stop the current Studio task or embedded simulator before building or testing.',
+      );
+      return;
+    }
+    const run: Run = { id: randomUUID(), folder, operation };
+    this.runs.set(run.id, run);
+    this.record(run, 'running');
+    try {
+      const plan = await this.planner(
+        folder.uri.fsPath,
+        process.platform,
+        operation,
+      );
+      if (plan.kind !== 'ready') {
+        await this.finish(run, 'unavailable', undefined, plan.reason);
+        return;
+      }
+      if (plan.result) run.result = plan.result;
+      if (!this.stillAllowed(folder)) {
+        await this.finish(run, 'cancelled');
+        return;
+      }
+      await this.launch(run, plan);
+    } catch {
+      await this.finish(
+        run,
+        'unavailable',
+        undefined,
+        'Could not start the local task. Check the required tools and configure the project.',
+      );
+    }
+  }
+
+  private async launch(
+    run: Run,
+    plan: Extract<BuildPlan, { kind: 'ready' }>,
+  ): Promise<void> {
+    const task = new vscode.Task(
+      {
+        type: buildTaskType,
+        project: run.folder.uri.toString(),
+        operation: run.operation,
+        run: run.id,
+      },
+      run.folder,
+      operationLabel(run.operation),
+      'BasaltOS Studio',
+      new vscode.ProcessExecution(plan.command, plan.args, {
+        cwd: plan.cwd,
+        ...(plan.env ? { env: plan.env } : {}),
+      }),
+    );
+    const execution = await vscode.tasks.executeTask(task);
+    if (!this.runs.has(run.id)) return;
+    run.execution = execution;
+    if (!this.stillAllowed(run.folder)) execution.terminate();
+  }
+
+  private async details(run: Run, exitCode: number | undefined) {
+    if (!run.result || exitCode === undefined) return {};
+    if (isFirmwareProfile(run.operation)) {
+      const firmware = await readFirmwareMetrics(run.result);
+      return firmware ? { firmware } : {};
+    }
+    const tests = await readTestMetrics(run.result);
+    return tests ? { tests } : {};
+  }
+
+  private async finish(
+    run: Run,
+    status: BuildStatus,
+    exitCode?: number,
+    reason?: string,
+  ): Promise<void> {
+    if (!this.runs.delete(run.id)) return;
+    try {
+      const metrics = await this.details(run, exitCode);
+      this.record(run, status, {
+        ...(exitCode === undefined ? {} : { exitCode }),
+        ...(reason ? { reason } : {}),
+        ...metrics,
+      });
+    } finally {
+      if (run.result) {
+        try {
+          await cleanupResult(run.result);
+        } catch {
+          if (!this.disposed)
+            void vscode.window.showWarningMessage(
+              'Could not remove the isolated Studio result directory.',
+            );
+        }
+      }
+      releaseProject(run.folder);
+      if (this.disposed && this.runs.size === 0) this.closeListeners();
+    }
+  }
+
+  workspaceChanged(): void {
+    const projects = new Set(
+      (vscode.workspace.workspaceFolders ?? []).map((folder) =>
+        folder.uri.toString(),
+      ),
+    );
+    for (const [key, result] of this.results)
+      if (!projects.has(result.project)) this.results.delete(key);
+    for (const run of this.runs.values())
+      if (!stillOpen(run.folder)) run.execution?.terminate();
+    this.refresh();
+  }
+
+  private closeListeners(): void {
+    for (const listener of this.listeners) listener.dispose();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.results.clear();
+    // Only terminate tasks started by this center. Their end event performs result cleanup.
+    for (const run of this.runs.values()) run.execution?.terminate();
+    if (!this.runs.size) this.closeListeners();
+  }
+}

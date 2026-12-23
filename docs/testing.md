@@ -12,4 +12,6 @@ BSST-005 tests bounded frame parsing, key message validation, real synthetic chi
 
 BSST-006 tests all four appearance values, persisted preference and invalid stored value fallback, ordered writes and errors, live panel switching without process lifecycle changes, and actual webview script state retaining the same frame and controls.
 
+BSST-007 tests exact local build plans, no pull/network/mount of sockets or devices, regular bounded result files, metrics arithmetic and task exit/cancellation/unavailable states. The host smoke registers all compilation commands; optional `node scripts/host.mjs --build-center` fixture exercises the real CMake and CTest task chain without external tools beyond installed CMake/compiler.
+
 Optional local end-to-end task smoke: with CMake, Ninja and a C++ compiler on PATH, run "npm run test:host:simulator". It uses a disposable, inert CMake fixture in the isolated development host to configure, build and launch through actual VS Code tasks. It does not open the real BasaltOS preview or touch its credentials, and does not change the normal CI host test.

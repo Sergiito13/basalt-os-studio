@@ -153,6 +153,24 @@
         "command": "basaltStudio.simulator.buildBridge",
         "category": "BasaltOS Studio",
         "icon": "$(gear)"
+      },
+      {
+        "title": "Configure/build Cardputer ADV firmware",
+        "command": "basaltStudio.firmware.build",
+        "category": "BasaltOS Studio",
+        "icon": "$(gear)"
+      },
+      {
+        "title": "Build host targets",
+        "command": "basaltStudio.tests.buildHost",
+        "category": "BasaltOS Studio",
+        "icon": "$(tools)"
+      },
+      {
+        "title": "Run host tests",
+        "command": "basaltStudio.tests.runHost",
+        "category": "BasaltOS Studio",
+        "icon": "$(beaker)"
       }
     ],
     "taskDefinitions": [
@@ -176,6 +194,36 @@
               "buildBridge"
             ],
             "description": "Explicit simulator operation"
+          }
+        },
+        "when": "processExecutionSupported"
+      },
+      {
+        "type": "basaltStudioBuild",
+        "required": [
+          "project",
+          "operation",
+          "run"
+        ],
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Selected local workspace URI"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "hostBuild",
+              "hostTests",
+              "interactive",
+              "smoke",
+              "diagnostics"
+            ],
+            "description": "Explicit build/test operation"
+          },
+          "run": {
+            "type": "string",
+            "description": "Per-run identifier"
           }
         },
         "when": "processExecutionSupported"

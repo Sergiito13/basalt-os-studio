@@ -5,14 +5,18 @@ import { join, resolve } from 'node:path';
 import { runTests } from '@vscode/test-electron';
 
 const simulate = process.argv.includes('--simulator');
-const fixture = simulate
-  ? await mkdtemp(join(tmpdir(), 'basalt-task-host-'))
-  : undefined;
+const buildCenter = process.argv.includes('--build-center');
+const fixture =
+  simulate || buildCenter
+    ? await mkdtemp(join(tmpdir(), 'basalt-task-host-'))
+    : undefined;
 try {
   if (fixture) {
     await writeFile(
       join(fixture, 'CMakeLists.txt'),
-      'cmake_minimum_required(VERSION 3.21)\nproject(BasaltOS LANGUAGES CXX)\nadd_executable(basalt_preview main.cpp)\nadd_executable(basalt_simulator main.cpp)\nset_target_properties(basalt_preview basalt_simulator PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/simulator")\n',
+      buildCenter
+        ? 'cmake_minimum_required(VERSION 3.21)\nproject(BasaltOS LANGUAGES NONE)\nadd_custom_target(fixture ALL COMMAND ${CMAKE_COMMAND} -E echo fixture)\nenable_testing()\nadd_test(NAME fixture COMMAND ${CMAKE_COMMAND} -E true)\n'
+        : 'cmake_minimum_required(VERSION 3.21)\nproject(BasaltOS LANGUAGES CXX)\nadd_executable(basalt_preview main.cpp)\nadd_executable(basalt_simulator main.cpp)\nset_target_properties(basalt_preview basalt_simulator PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/simulator")\n',
     );
     await writeFile(
       join(fixture, 'CMakePresets.json'),
@@ -28,6 +32,14 @@ try {
         buildPresets: [
           { name: 'desktop-debug', configurePreset: 'desktop-debug' },
         ],
+        testPresets: [
+          {
+            name: 'desktop-debug',
+            configurePreset: 'desktop-debug',
+            output: { outputOnFailure: true },
+            execution: { noTestsAction: 'error' },
+          },
+        ],
       }),
     );
     await writeFile(join(fixture, 'main.cpp'), 'int main() { return 0; }\n');
@@ -37,7 +49,8 @@ try {
     extensionDevelopmentPath: resolve('.'),
     extensionTestsPath: resolve('test/host.cjs'),
     extensionTestsEnv: {
-      ...(fixture ? { BSST_TASK_HOST_FIXTURE: fixture } : {}),
+      ...(fixture && simulate ? { BSST_TASK_HOST_FIXTURE: fixture } : {}),
+      ...(fixture && buildCenter ? { BSST_BUILD_HOST_FIXTURE: fixture } : {}),
       ...(process.env.BSST_BRIDGE_HOST_ROOT
         ? { BSST_BRIDGE_HOST_ROOT: process.env.BSST_BRIDGE_HOST_ROOT }
         : {}),
