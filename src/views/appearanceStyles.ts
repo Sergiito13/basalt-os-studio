@@ -93,5 +93,7 @@ export const appearanceStyles = `
   .device:is([data-appearance="adv"],[data-appearance="classic"]) .key:is([data-key="8"],[data-key="13"]) em { color:white; font-size:1em; }
   .device:is([data-appearance="adv"],[data-appearance="classic"]) .key:not(:disabled):active i { transform:translateY(.17cqw); box-shadow:inset 0 .15cqw .2cqw #0009; }
 
+  .device .key[aria-pressed=true] i { background:#e57826; box-shadow:inset 0 0 0 .16cqw #ffb05c,0 0 .7cqw #e5782688; }
+
   .skin-note { text-align:center; color:var(--vscode-descriptionForeground); font-size:12px; margin:4px 0 18px; }
 `;

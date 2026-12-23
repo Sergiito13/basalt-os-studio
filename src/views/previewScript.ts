@@ -79,6 +79,11 @@ function send(code) {
 }
 const fnKeys = {49:132,50:133,59:130,44:128,46:131,47:129,27:134};
 const shifted = {49:33,50:64,51:35,52:36,53:37,54:94,55:38,56:42,57:40,48:41,45:95,61:43,91:123,93:125,92:124,59:58,39:34,44:60,46:62,47:63};
+function modifiedCode(code) {
+  if (fn && Object.hasOwn(fnKeys,code)) return fnKeys[code];
+  if (!shift) return code;
+  return code>=97 && code<=122 ? code-32 : shifted[code] ?? code;
+}
 for (const button of controls) button.addEventListener('click', () => {
   api.postMessage({type:button.dataset.action}); focusLCD();
 });
@@ -88,10 +93,7 @@ for (const button of keys) button.addEventListener('click', () => {
   if (value === 'shift') shift = !shift;
   else if (value === 'fn') fn = !fn;
   else {
-    let code = Number(value);
-    if (fn && Object.hasOwn(fnKeys,code)) code = fnKeys[code];
-    else if (shift) code = code>=97 && code<=122 ? code-32 : shifted[code] ?? code;
-    send(code); fn = false;
+    send(modifiedCode(Number(value)));
   }
   modifiers(); focusLCD();
 });
@@ -100,7 +102,7 @@ function keyDown(event) {
   if (!running || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || (event.key === 'Tab' && event.shiftKey)) return;
   const code = special[event.key] ?? (event.key.length === 1 ? event.key.charCodeAt(0) : 0);
   if (!code || (code>126 && code<128) || code>134) return;
-  event.preventDefault(); send(code);
+  event.preventDefault(); send(modifiedCode(code));
 }
 canvas.addEventListener('keydown', keyDown);
 zoomCanvas.addEventListener('keydown', keyDown);

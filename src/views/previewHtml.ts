@@ -220,7 +220,7 @@ export function previewHtml(
 <button type="button" data-action="start">Start</button><button type="button" data-action="stop" disabled>Stop</button><button type="button" data-action="restart" disabled>Restart</button>
 <button type="button" data-key="128" disabled aria-label="Left">←</button><button type="button" data-key="130" disabled aria-label="Up">↑</button><button type="button" data-key="131" disabled aria-label="Down">↓</button><button type="button" data-key="129" disabled aria-label="Right">→</button>
 </div>
-<p class="notice" id="status" role="status">Stopped</p><p class="notice">Isolated RAM-only demo. Click the display for physical keyboard input. Fn + arrow labels for navigation; Fn+1/Fn+2 for help/palette. If locked, the public demo key is studio. No real PIN, device or host data is used.</p>
+<p class="notice" id="status" role="status">Stopped</p><p class="notice">Isolated RAM-only demo. Click the display for physical keyboard input. Click Fn or Aa to keep it pressed; click again to release. Fn + arrow labels for navigation; Fn+1/Fn+2 for help/palette. If locked, the public demo key is studio. No real PIN, device or host data is used.</p>
 </main>
 <script nonce="${nonce}">${previewScript}</script>
 </body>

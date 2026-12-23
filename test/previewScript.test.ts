@@ -56,8 +56,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     fn = button({ key: 'fn' }),
     letter = button({ key: '97' }),
     down = button({ key: '131' });
+  const one = button({ key: '49' });
   const controls = [start, stop, restart],
-    keys = [shift, fn, letter, down];
+    keys = [shift, fn, letter, down, one];
   const elements = new Map<string, unknown>([
     ['lcd', canvas],
     ['zoom-lcd', zoomCanvas],
@@ -159,6 +160,19 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   expect(messages).toHaveBeenCalledWith({ type: 'key', code: 65 });
   down.listeners.get('click')?.({});
   expect(messages).toHaveBeenCalledWith({ type: 'key', code: 131 });
+  // Virtual Fn stays pressed across successive virtual and physical inputs.
+  trigger(fn, 'click');
+  expect(fn.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'true');
+  trigger(one, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 132 });
+  trigger(canvas, 'keydown', { key: '1', preventDefault });
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 132 });
+  trigger(fn, 'click');
+  expect(fn.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+  trigger(shift, 'click');
+  expect(shift.setAttribute).toHaveBeenLastCalledWith('aria-pressed', 'false');
+  trigger(canvas, 'keydown', { key: '1', preventDefault });
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 49 });
   restart.listeners.get('click')?.({});
   expect(messages).toHaveBeenCalledWith({ type: 'restart' });
   emit({ type: 'status', status: 'stopped' });
