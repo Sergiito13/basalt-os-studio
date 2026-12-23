@@ -15,6 +15,7 @@ const required = [
   'extension/media/cardputer-adv.LICENSE.txt',
   'extension/dist/views/advScene.js',
   'extension/dist/views/advDetails.js',
+  'extension/dist/views/advInterior.js',
   'extension/dist/views/advArtwork.js',
   'extension/dist/views/advBottomArtwork.js',
   'extension/dist/views/advKeyMotion.js',

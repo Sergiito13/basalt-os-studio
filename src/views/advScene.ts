@@ -29,6 +29,7 @@ import {
 } from './advArtwork';
 import { addBottomArtwork } from './advBottomArtwork';
 import { addAdvDetails } from './advDetails';
+import { addAdvInterior } from './advInterior';
 import {
   createKeyMotion,
   keyCenter,
@@ -159,6 +160,7 @@ export async function initialize(host: HTMLElement) {
   shell.receiveShadow = true;
   group.add(shell);
   addAdvDetails(group);
+  addAdvInterior(group);
   addLighting(scene, renderer);
   const keyMotion = createKeyMotion(geometry);
   const texture = new CanvasTexture(lcd);
