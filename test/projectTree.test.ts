@@ -58,10 +58,15 @@ it('groups projects and exposes only actual simulator commands', async () => {
     studioIds.previewSimulator,
     studioIds.launchSimulator,
   ]);
-  for (const section of [firmware, device]) {
-    const items = await tree.getChildren(section);
-    expect(items).toHaveLength(1);
-    expect(items[0]?.command).toBeUndefined();
-  }
+  const tools = await tree.getChildren(firmware);
+  expect(tools.map((item) => item.command?.command)).toEqual([
+    studioIds.buildFirmware,
+    studioIds.buildHost,
+    studioIds.runHostTests,
+    undefined,
+  ]);
+  const devices = await tree.getChildren(device);
+  expect(devices).toHaveLength(1);
+  expect(devices[0]?.command).toBeUndefined();
   tree.dispose();
 });

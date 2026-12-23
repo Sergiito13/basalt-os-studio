@@ -10,4 +10,6 @@ BSST-005: use Configure and Build embedded simulator (requires BasaltOS desktop 
 
 BSST-006: choose Cardputer ADV (default), Cardputer Classic, Cardputer Zero or Screen only from the Appearance menu. Switching is immediate and preserves the same live framebuffer, process and keyboard state. The preference persists across editor sessions. The skins are visual interpretations of the same ADV emulation, not distinct hardware targets.
 
+BSST-007: the Firmware section configures/builds the three offline Cardputer ADV profiles using the existing local Docker/ESP-IDF workflow; build all host targets and run CTest from the same panel. Results reflect actual task exit status and verified factory-app reserve or CTest counts when available. Pre-existing local toolchain required; no downloads, flashing or persistent device artifacts.
+
 The Studio sidebar is a control center, not a second file explorer. Firmware and physical device operations remain unavailable; the native simulator remains separately available.

@@ -12,4 +12,6 @@ BSST-005 launches a fixed validated local bridge only after explicit Start. A no
 
 BSST-006 preserves one canvas and its existing keyboard nodes; a validated appearance enum switches CSS geometry only. `AppearancePreference` uses the VS Code global Memento at the composition boundary, with ordered writes, ADV fallback for missing/corrupt values and no project file edits. A selection does not send process or simulator input actions.
 
+BSST-007 runs host build/CTest and Cardputer ADV firmware through fixed ProcessExecution tasks. A per-project reservation prevents concurrent Studio tasks and embedded simulation. Firmware uses the existing offline Docker script with local engine socket, cached ESP-IDF image ID, read-only source, isolated result mount, no network/device/socket/credential mounts, no privilege escalation or automatic pulls. It keeps only the bounded summary line from the actual partition budget check. CTest uses a per-run JUnit result; parsers read only bounded regular files, recognize no external entities, and validate counts and flash arithmetic. Exit status is authoritative; missing metrics are not fabricated. Result directories are removed on completion and only owned tasks terminate on close.
+
 See [ADR 001](adr/001-runtime.md).

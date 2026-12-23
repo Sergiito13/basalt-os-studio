@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import { buildTaskType } from '../core/buildTypes';
 import { studioIds } from '../core/studioIds';
 import { readLocalMarker } from '../workspace/localMarkers';
 import { detectProject } from '../workspace/projectDetection';
@@ -73,10 +74,21 @@ export function busy(folder: vscode.WorkspaceFolder): boolean {
     pending.has(folder.uri.toString()) ||
     vscode.tasks.taskExecutions.some(
       ({ task }) =>
-        task.definition.type === taskType &&
+        (task.definition.type === taskType ||
+          task.definition.type === buildTaskType) &&
         task.definition.project === folder.uri.toString(),
     )
   );
+}
+
+export function reserveProject(folder: vscode.WorkspaceFolder): boolean {
+  if (busy(folder)) return false;
+  pending.add(folder.uri.toString());
+  return true;
+}
+
+export function releaseProject(folder: vscode.WorkspaceFolder): void {
+  pending.delete(folder.uri.toString());
 }
 
 function projectBusy(

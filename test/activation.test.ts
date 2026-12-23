@@ -31,7 +31,7 @@ it('registers the sidebar, refresh command and folder changes for disposal', asy
     expect.any(Function),
   );
   expect(vscode.workspace.onDidChangeWorkspaceFolders).toHaveBeenCalledTimes(1);
-  expect(context.subscriptions).toHaveLength(10);
+  expect(context.subscriptions).toHaveLength(14);
   const refresh = vi.mocked(vscode.commands.registerCommand).mock.calls[0]?.[1];
   const changed = vi.mocked(vscode.workspace.onDidChangeWorkspaceFolders).mock
     .calls[0]?.[0];

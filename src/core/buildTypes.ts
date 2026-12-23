@@ -1,0 +1,46 @@
+export const buildTaskType = 'basaltStudioBuild';
+
+export const firmwareProfiles = [
+  'interactive',
+  'smoke',
+  'diagnostics',
+] as const;
+export type FirmwareProfile = (typeof firmwareProfiles)[number];
+export type BuildOperation = 'hostBuild' | 'hostTests' | FirmwareProfile;
+
+export function isFirmwareProfile(value: unknown): value is FirmwareProfile {
+  return (
+    value === 'interactive' || value === 'smoke' || value === 'diagnostics'
+  );
+}
+
+export function operationLabel(operation: BuildOperation): string {
+  if (operation === 'hostBuild') return 'Build host targets';
+  if (operation === 'hostTests') return 'Run host tests';
+  return 'Configure/build ADV (' + operation + ')';
+}
+
+export type FirmwareMetrics = {
+  image: number;
+  capacity: number;
+  remaining: number;
+  minimum: number;
+};
+export type TestMetrics = {
+  tests: number;
+  failed: number;
+  skipped: number;
+  disabled: number;
+};
+export type BuildRecord = {
+  project: string;
+  name: string;
+  operation: BuildOperation;
+  status: BuildStatus;
+  exitCode?: number;
+  reason?: string;
+  firmware?: FirmwareMetrics;
+  tests?: TestMetrics;
+};
+export type BuildStatus =
+  'running' | 'passed' | 'failed' | 'cancelled' | 'unavailable';

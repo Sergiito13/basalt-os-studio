@@ -19,6 +19,10 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
       views: { [studioIds.container]: [{ id: studioIds.projects }] },
       taskDefinitions: [
         { type: 'basaltStudioSimulator', required: ['project', 'operation'] },
+        {
+          type: 'basaltStudioBuild',
+          required: ['project', 'operation', 'run'],
+        },
       ],
       commands: [
         { command: studioIds.refresh },
@@ -27,6 +31,9 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
         { command: studioIds.launchSimulator },
         { command: studioIds.previewSimulator },
         { command: studioIds.buildBridge },
+        { command: studioIds.buildFirmware },
+        { command: studioIds.buildHost },
+        { command: studioIds.runHostTests },
       ],
     },
   });
