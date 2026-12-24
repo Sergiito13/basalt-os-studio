@@ -224,6 +224,22 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 <button type="button" data-key="128" disabled aria-label="Left">←</button><button type="button" data-key="130" disabled aria-label="Up">↑</button><button type="button" data-key="131" disabled aria-label="Down">↓</button><button type="button" data-key="129" disabled aria-label="Right">→</button>
 </div>
 <p class="notice" id="status" role="status">Stopped</p><p class="notice">Isolated RAM-only demo. Click the display for physical keyboard input. Click Fn or Aa to keep it pressed; click again to release. Fn + arrow labels for navigation; Fn+1/Fn+2 for help/palette. If locked, the public demo key is studio. No real PIN, device or host data is used.</p>
+<details class="zoom-panel" id="diagnostics">
+<summary>Diagnostics laboratory (RAM-only)</summary>
+<p id="diagnostic-status" role="status">Unavailable until the diagnostics bridge is running.</p>
+<p>ESP32 RAM / flash: unavailable in host simulation. No hardware or host files are touched.</p>
+<div aria-label="Controlled simulated faults">
+<button type="button" data-diagnostic="135" disabled>Remove microSD</button>
+<button type="button" data-diagnostic="136" disabled>Restore microSD</button>
+<button type="button" data-diagnostic="137" disabled>Lose keyboard</button>
+<button type="button" data-diagnostic="138" disabled>Restore keyboard</button>
+<button type="button" data-diagnostic="139" disabled>Lose LCD</button>
+<button type="button" data-diagnostic="140" disabled>Restore LCD</button>
+<button type="button" id="diagnostic-export" disabled>Export JSON</button>
+</div>
+<p>Restart above resets all injected faults and the RAM-only journal. Keyboard and LCD losses are modeled at the simulator boundary, not physical driver tests.</p>
+<pre id="diagnostic-events" aria-label="Latest system events"></pre>
+</details>
 </main>
 <script nonce="${nonce}">${previewScript}</script>
 ${resources ? `<script nonce="${nonce}" src="${resources.script}"></script>` : ''}
