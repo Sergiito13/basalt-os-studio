@@ -44,6 +44,7 @@ export class ProjectTree
     private readonly folders: () => readonly vscode.WorkspaceFolder[],
     private readonly detect: (root: string) => Promise<ProjectStatus>,
     private readonly buildRecords: () => readonly BuildRecord[] = () => [],
+    private readonly deviceStatus: () => string = () => 'Disconnected',
   ) {}
 
   refresh(): void {
@@ -86,7 +87,19 @@ export class ProjectTree
       case 'studio-firmware':
         return buildTreeItems(this.buildRecords());
       case 'studio-device':
-        return [entry('Device status not checked', 'info')];
+        return [
+          entry('USB serial: ' + this.deviceStatus(), 'info'),
+          entry(
+            'Connect USB serial (read-only)',
+            'plug',
+            studioIds.connectSerial,
+          ),
+          entry(
+            'Disconnect USB serial',
+            'debug-disconnect',
+            studioIds.disconnectSerial,
+          ),
+        ];
       default:
         return [];
     }

@@ -1,0 +1,80 @@
+import { spawn } from 'node:child_process';
+
+import { expect, it, vi } from 'vitest';
+
+import { serialLimit, SerialSession } from '../src/serial/serialSession';
+import { isSerialPort, portsFromOutput } from '../src/serial/serialTransport';
+
+const fake = (script: string) => () =>
+  spawn(process.execPath, ['-e', script], {
+    shell: false,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+it('accepts only local COM port names and bounds explicit enumeration results', () => {
+  expect(
+    portsFromOutput('COM3\r\nCOM1\r\nCOM3\n../bad\nCOM0\nCOM1 & cmd'),
+  ).toEqual(['COM3', 'COM1']);
+  expect(
+    portsFromOutput(
+      Array.from({ length: 200 }, (_, i) => 'COM' + (i + 1)).join('\n'),
+    ),
+  ).toHaveLength(128);
+  expect(isSerialPort('\\\\server\\pipe')).toBe(false);
+});
+it('receives UTF-8 data from a simulated transport, strips controls and disconnects', async () => {
+  const status = vi.fn(),
+    render = vi.fn();
+  const launch = vi.fn(
+    fake(
+      "process.stderr.write('OP');setTimeout(()=>{process.stderr.write('EN\\n');process.stdout.write(Buffer.from([0xC3]));setTimeout(()=>{process.stdout.write(Buffer.from([0xA9,0x1B,0x07,0x0A]));process.stdout.write('x'.repeat(20000));},10)},10);setInterval(()=>{},1000)",
+    ),
+  );
+  const session = new SerialSession(status, render, launch);
+  try {
+    session.connect('COM3');
+    session.connect('COM4');
+    expect(launch).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(session.state).toBe('connected'));
+    await vi.waitFor(() =>
+      expect(render).toHaveBeenCalledWith('x'.repeat(serialLimit)),
+    );
+    expect(status).toHaveBeenCalledWith('connecting');
+  } finally {
+    session.disconnect();
+  }
+  await vi.waitFor(() => expect(session.state).toBe('disconnected'));
+});
+it('decodes split multibyte data and drops device control characters', async () => {
+  const render = vi.fn();
+  const session = new SerialSession(
+    vi.fn(),
+    render,
+    fake(
+      "process.stderr.write('OPEN\\n');process.stdout.write(Buffer.from([0xC3]));setTimeout(()=>process.stdout.write(Buffer.from([0xA9,0x1B,0x07,0x0A])),30);setInterval(()=>{},1000)",
+    ),
+  );
+  try {
+    session.connect('COM1');
+    await vi.waitFor(() => expect(render).toHaveBeenCalledWith('é\n'));
+  } finally {
+    session.disconnect();
+  }
+  await vi.waitFor(() => expect(session.state).toBe('disconnected'));
+});
+it('reports open or transport failure; rejects invalid input and permits reconnect', async () => {
+  const launch = vi.fn(
+    fake("process.stderr.write('FAILED\\n');process.exit(1)"),
+  );
+  const session = new SerialSession(vi.fn(), vi.fn(), launch);
+  session.connect('COM0');
+  expect(launch).not.toHaveBeenCalled();
+  session.connect('COM1');
+  await vi.waitFor(() => expect(session.state).toBe('error'));
+  await vi.waitFor(() => {
+    session.connect('COM1');
+    expect(launch).toHaveBeenCalledTimes(2);
+  });
+  await vi.waitFor(() => expect(session.state).toBe('error'));
+  session.disconnect();
+});

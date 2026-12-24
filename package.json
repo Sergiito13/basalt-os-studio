@@ -176,6 +176,18 @@
         "command": "basaltStudio.tests.runHost",
         "category": "BasaltOS Studio",
         "icon": "$(beaker)"
+      },
+      {
+        "title": "Connect USB serial (read-only)",
+        "command": "basaltStudio.serial.connect",
+        "category": "BasaltOS Studio",
+        "icon": "$(plug)"
+      },
+      {
+        "title": "Disconnect USB serial",
+        "command": "basaltStudio.serial.disconnect",
+        "category": "BasaltOS Studio",
+        "icon": "$(debug-disconnect)"
       }
     ],
     "taskDefinitions": [
