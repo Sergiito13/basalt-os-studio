@@ -6,6 +6,7 @@ import {
   isKey,
   previewAction,
 } from '../src/simulator/bridgeProtocol';
+import { decodeDiagnostics } from '../src/simulator/diagnostics';
 
 const packet = () =>
   Buffer.concat([
@@ -102,4 +103,29 @@ it('decodes an exact BSF2 packet and isolates typed diagnostic records', () => {
   expect(previewAction({ type: 'exportDiagnostics' })).toEqual({
     type: 'exportDiagnostics',
   });
+});
+
+it('rejects malformed or out-of-range diagnostics before publishing a snapshot', () => {
+  for (const [offset, value] of [
+    [0, 33],
+    [1, 8],
+    [2, 8],
+    [3, 33],
+  ] as const) {
+    const snapshot = Buffer.alloc(168);
+    snapshot[offset] = value;
+    expect(() => decodeDiagnostics(snapshot)).toThrow('Invalid diagnostics');
+  }
+  expect(() => decodeDiagnostics(Buffer.alloc(167))).toThrow(
+    'Invalid diagnostics',
+  );
+  expect(() => decodeDiagnostics(Buffer.alloc(169))).toThrow(
+    'Invalid diagnostics',
+  );
+  expect(decodeDiagnostics(Buffer.alloc(168)).events).toEqual([]);
+  expect(previewAction({ type: 'diagnostic', code: '135' })).toBeUndefined();
+  expect(previewAction({ type: 'diagnostic', foo: 135 })).toBeUndefined();
+  expect(() =>
+    new FrameReader().push(Buffer.alloc(frameBytes + 8 + 169)),
+  ).toThrow('Oversized');
 });

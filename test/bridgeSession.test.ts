@@ -99,3 +99,98 @@ it('ticks only while visible, without queuing hidden keyboard input', async () =
     await session.stop();
   }
 });
+
+it('does not send diagnostic input to a legacy bridge', async () => {
+  const frames = vi.fn();
+  const session = new BridgeSession(vi.fn(), frames, launch(fixture));
+  try {
+    session.start('unused', 'unused');
+    await vi.waitFor(() => expect(session.state).toBe('running'));
+    session.diagnostic(135);
+    session.key(131);
+    await vi.waitFor(() =>
+      expect(frames).toHaveBeenCalledWith(
+        Buffer.alloc(64800, 131).toString('base64'),
+      ),
+    );
+    expect(frames).not.toHaveBeenCalledWith(
+      Buffer.alloc(64800, 135).toString('base64'),
+    );
+  } finally {
+    await session.stop();
+  }
+});
+it('allows typed BSF2 fault requests only when ready and visible, and bounds queued requests', async () => {
+  const script = [
+    'let boot=2;',
+    'const send=(code)=>{const meta=Buffer.alloc(168);meta[0]=boot;meta[1]=code===135?1:0;process.stdout.write(Buffer.concat([Buffer.from([66,83,70,50,240,0,135,0]),Buffer.alloc(64800,code),meta]))};',
+    "send(0);process.stdin.on('data',d=>{for(const b of d){if(b===1)boot=0;setTimeout(()=>send(b),25)}});",
+  ].join('');
+  const frames = vi.fn();
+  const session = new BridgeSession(vi.fn(), frames, launch(script));
+  const snapshot = (bootStep: number, faults: number) => ({
+    bootStep,
+    faults,
+    degraded: 0,
+    overwritten: 0,
+    events: [],
+  });
+  try {
+    session.start('unused', 'unused');
+    await vi.waitFor(() =>
+      expect(frames).toHaveBeenCalledWith(
+        Buffer.alloc(64800).toString('base64'),
+        snapshot(2, 0),
+      ),
+    );
+    session.diagnostic(135);
+    await vi.waitFor(() =>
+      expect(frames).toHaveBeenCalledWith(
+        Buffer.alloc(64800, 1).toString('base64'),
+        snapshot(0, 0),
+      ),
+    );
+    expect(frames).not.toHaveBeenCalledWith(
+      Buffer.alloc(64800, 135).toString('base64'),
+      expect.anything(),
+    );
+    session.diagnostic(135);
+    await vi.waitFor(() =>
+      expect(frames).toHaveBeenCalledWith(
+        Buffer.alloc(64800, 135).toString('base64'),
+        snapshot(0, 1),
+      ),
+    );
+    session.setVisible(false);
+    session.diagnostic(136);
+    session.setVisible(true);
+    session.diagnostic(136);
+    await vi.waitFor(() =>
+      expect(frames).toHaveBeenCalledWith(
+        Buffer.alloc(64800, 136).toString('base64'),
+        snapshot(0, 0),
+      ),
+    );
+    expect(
+      frames.mock.calls.filter(
+        ([frame]) => frame === Buffer.alloc(64800, 136).toString('base64'),
+      ),
+    ).toHaveLength(1);
+    for (let i = 0; i < 24; i++) session.diagnostic(137);
+    // 1 outstanding request and at most 16 pending; input beyond this bound is ignored.
+    const countFaults = () =>
+      frames.mock.calls.filter(
+        ([frame]) => frame === Buffer.alloc(64800, 137).toString('base64'),
+      ).length;
+    await vi.waitFor(() => expect(countFaults()).toBeGreaterThanOrEqual(16), {
+      timeout: 3000,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(countFaults()).toBeLessThanOrEqual(17);
+    await session.stop();
+    session.diagnostic(138);
+    expect(session.state).toBe('stopped');
+  } finally {
+    await session.stop();
+  }
+});

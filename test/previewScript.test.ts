@@ -57,6 +57,10 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     letter = button({ key: '97' }),
     down = button({ key: '131' });
   const one = button({ key: '49' });
+  const fault = button({ diagnostic: '135' });
+  const exportButton = button({});
+  const diagnosticStatus = { textContent: '' };
+  const diagnosticEvents = { textContent: '' };
   const controls = [start, stop, restart],
     keys = [shift, fn, letter, down, one];
   const elements = new Map<string, unknown>([
@@ -67,6 +71,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['zoom-title', zoomTitle],
     ['zoom-close', zoomClose],
     ['status', status],
+    ['diagnostic-status', diagnosticStatus],
+    ['diagnostic-events', diagnosticEvents],
+    ['diagnostic-export', exportButton],
     ['appearance', selector],
     ['device', device],
     ['skin-caption', caption],
@@ -83,7 +90,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
           ? controls
           : selector === '[data-key]'
             ? keys
-            : [],
+            : selector === '[data-diagnostic]'
+              ? [fault]
+              : [],
     },
     window: {
       addEventListener: (type: string, handler: (event: unknown) => void) =>
@@ -94,6 +103,42 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   const emit = (data: unknown) => windowListeners.get('message')?.({ data });
   expect(messages).toHaveBeenCalledWith({ type: 'ready' });
   expect(stop.disabled).toBe(true);
+  emit({ type: 'diagnostics' });
+  expect(fault.disabled).toBe(true);
+  expect(exportButton.disabled).toBe(true);
+  expect(diagnosticStatus.textContent).toContain('Diagnostics unavailable');
+  const snapshot = {
+    bootStep: 2,
+    faults: 0,
+    degraded: 0,
+    overwritten: 0,
+    events: [],
+  };
+  emit({ type: 'diagnostics', snapshot });
+  expect(fault.disabled).toBe(true);
+  expect(diagnosticStatus.textContent).toContain('Boot step 2');
+  emit({
+    type: 'diagnostics',
+    snapshot: {
+      ...snapshot,
+      bootStep: 0,
+      faults: 5,
+      degraded: 1,
+      overwritten: 2,
+      events: [{ seconds: 4, code: 23 }],
+    },
+  });
+  expect(fault.disabled).toBe(false);
+  expect(exportButton.disabled).toBe(false);
+  expect(diagnosticStatus.textContent).toContain('LCD: SIM unavailable');
+  expect(diagnosticEvents.textContent).toContain('[4s] Degraded SD');
+  expect(diagnosticEvents.textContent).toContain('Overwritten records: 2');
+  trigger(fault, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'diagnostic', code: 135 });
+  trigger(exportButton, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'exportDiagnostics' });
+  emit({ type: 'diagnostics' });
+  expect(diagnosticEvents.textContent).toBe('');
   start.listeners.get('click')?.({});
   expect(messages).toHaveBeenCalledWith({ type: 'start' });
   emit({ type: 'status', status: 'running' });
