@@ -1,0 +1,81 @@
+export const diagnosticBytes = 168;
+export const diagnosticCommands = [135, 136, 137, 138, 139, 140] as const;
+export type DiagnosticCommand = (typeof diagnosticCommands)[number];
+export function isDiagnosticCommand(
+  value: unknown,
+): value is DiagnosticCommand {
+  return (
+    typeof value === 'number' &&
+    diagnosticCommands.some((code) => code === value)
+  );
+}
+export const eventNames = [
+  'Boot',
+  'Simulated boot',
+  'Software reset',
+  'Watchdog reset',
+  'Panic reset',
+  'Brownout reset',
+  'NVS failed',
+  'Settings warning',
+  'Settings failed',
+  'RAM warning',
+  'RAM failed',
+  'Flash warning',
+  'Flash failed',
+  'LCD init failed',
+  'LCD transfer failed',
+  'Keyboard init failed',
+  'Keyboard IO',
+  'Keyboard lost',
+  'Pending cleanup',
+  'Session ready',
+  'SD ready',
+  'SD unavailable',
+  'SD failed',
+  'Degraded SD',
+  'Recovered SD',
+  'Degraded RAM',
+  'Recovered RAM',
+  'Degraded Wi-Fi',
+  'Recovered Wi-Fi',
+  'Interrupted boot',
+  'Safe settings restored',
+] as const;
+export interface DiagnosticSnapshot {
+  readonly bootStep: number;
+  readonly faults: number;
+  readonly degraded: number;
+  readonly overwritten: number;
+  readonly events: readonly {
+    readonly seconds: number;
+    readonly code: number;
+  }[];
+}
+function bounded(value: number | undefined, max: number): number {
+  if (value === undefined || value > max)
+    throw new Error('Invalid diagnostics');
+  return value;
+}
+export function decodeDiagnostics(bytes: Buffer): DiagnosticSnapshot {
+  if (bytes.length !== diagnosticBytes) throw new Error('Invalid diagnostics');
+  const bootStep = bounded(bytes[0], 32),
+    faults = bounded(bytes[1], 7),
+    degraded = bounded(bytes[2], 7),
+    count = bounded(bytes[3], 32);
+  const events = [];
+  for (let i = 0; i < count; i++) {
+    const offset = 8 + i * 5;
+    const code = bytes[offset];
+    if (code === undefined || code >= eventNames.length)
+      throw new Error('Invalid event');
+    events.push({ code, seconds: bytes.readUInt32LE(offset + 1) });
+  }
+  return {
+    bootStep,
+    faults,
+    degraded,
+    overwritten: bytes.readUInt32LE(4),
+    events,
+  };
+}

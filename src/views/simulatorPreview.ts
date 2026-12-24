@@ -8,6 +8,11 @@ import { type PreviewAction, previewAction } from '../simulator/bridgeProtocol';
 import { BridgeSession, type BridgeStatus } from '../simulator/bridgeSession';
 import { planSimulator } from '../simulator/desktopSimulator';
 import {
+  type DiagnosticCommand,
+  type DiagnosticSnapshot,
+  eventNames,
+} from '../simulator/diagnostics';
+import {
   busy,
   recognized,
   selectProject,
@@ -29,6 +34,7 @@ export class SimulatorPreview implements vscode.Disposable {
   private session: BridgeSession | undefined;
   private folder: vscode.WorkspaceFolder | undefined;
   private latest: string | undefined;
+  private diagnostics: DiagnosticSnapshot | undefined;
   private generation = 0;
   private selecting = false;
 
@@ -57,14 +63,20 @@ export class SimulatorPreview implements vscode.Disposable {
     const session = new BridgeSession(
       (status) => {
         if (this.session !== session) return;
-        if (status !== 'running') this.latest = undefined;
+        if (status !== 'running') {
+          this.latest = undefined;
+          this.diagnostics = undefined;
+          this.sendDiagnostics();
+        }
         this.sendStatus(status);
       },
-      (frame) => {
+      (frame, diagnostics) => {
         if (this.session !== session) return;
         this.latest = frame;
+        this.diagnostics = diagnostics;
         if (panel.visible && !posting) {
           posting = true;
+          this.sendDiagnostics();
           void panel.webview.postMessage({ type: 'frame', frame }).then(
             () => {
               posting = false;
@@ -107,6 +119,39 @@ export class SimulatorPreview implements vscode.Disposable {
       this.latest = undefined;
       void session.stop();
     });
+  }
+
+  private sendDiagnostics(): void {
+    void this.panel?.webview.postMessage({
+      type: 'diagnostics',
+      snapshot: this.diagnostics,
+    });
+  }
+
+  private async exportDiagnostics(): Promise<void> {
+    const snapshot = this.diagnostics;
+    if (!snapshot) return;
+    const target = await vscode.window.showSaveDialog({
+      filters: { JSON: ['json'] },
+      saveLabel: 'Export local simulator diagnostics',
+    });
+    if (!target || target.scheme !== 'file') return;
+    const data = {
+      version: 1,
+      source: 'RAM-only simulator',
+      ram: 'unavailable',
+      flash: 'unavailable',
+      ...snapshot,
+      events: snapshot.events.map(({ seconds, code }) => ({
+        seconds,
+        code,
+        name: eventNames[code],
+      })),
+    };
+    await vscode.workspace.fs.writeFile(
+      target,
+      Buffer.from(JSON.stringify(data, null, 2)),
+    );
   }
 
   private sendStatus(status: BridgeStatus): void {
@@ -171,6 +216,7 @@ export class SimulatorPreview implements vscode.Disposable {
       appearance: this.appearance.value,
     });
     this.sendStatus(this.selecting ? 'starting' : session.state);
+    this.sendDiagnostics();
     if (this.latest)
       void this.panel?.webview.postMessage({
         type: 'frame',
@@ -208,6 +254,10 @@ export class SimulatorPreview implements vscode.Disposable {
     }
   }
 
+  private inject(session: BridgeSession, code: DiagnosticCommand): void {
+    if (this.folder && stillOpen(this.folder)) session.diagnostic(code);
+  }
+
   private async handle(action: PreviewAction): Promise<void> {
     const session = this.session;
     if (!session) return;
@@ -226,6 +276,12 @@ export class SimulatorPreview implements vscode.Disposable {
         break;
       case 'key':
         this.key(session, action.code);
+        break;
+      case 'diagnostic':
+        this.inject(session, action.code);
+        break;
+      case 'exportDiagnostics':
+        await this.exportDiagnostics();
         break;
       case 'appearance':
         await this.changeAppearance(action.appearance);

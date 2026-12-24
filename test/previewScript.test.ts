@@ -79,7 +79,11 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     document: {
       getElementById: (id: string) => elements.get(id),
       querySelectorAll: (selector: string) =>
-        selector === '[data-action]' ? controls : keys,
+        selector === '[data-action]'
+          ? controls
+          : selector === '[data-key]'
+            ? keys
+            : [],
     },
     window: {
       addEventListener: (type: string, handler: (event: unknown) => void) =>

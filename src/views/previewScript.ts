@@ -1,4 +1,5 @@
 import { appearances } from '../core/appearance';
+import { eventNames } from '../simulator/diagnostics';
 
 export const previewScript = `// The webview is entirely local. No DOM HTML sinks or external resources.
 const api = acquireVsCodeApi();
@@ -110,7 +111,34 @@ function keyDown(event) {
 canvas.addEventListener('keydown', keyDown);
 zoomCanvas.addEventListener('keydown', keyDown);
 document.getElementById('adv3d-host')?.addEventListener('keydown', keyDown);
+const diagnosticStatus = document.getElementById('diagnostic-status');
+const diagnosticEvents = document.getElementById('diagnostic-events');
+const diagnosticExport = document.getElementById('diagnostic-export');
+const diagnosticButtons = [...document.querySelectorAll('[data-diagnostic]')];
+const diagnosticNames = ${JSON.stringify(eventNames)};
+function showDiagnostics(snapshot) {
+  if (!diagnosticStatus || !diagnosticEvents || !diagnosticExport) return;
+  const available = !!snapshot;
+  for (const button of diagnosticButtons) button.disabled = !available || snapshot.bootStep !== 0;
+  diagnosticExport.disabled = !available;
+  if (!available) {
+    diagnosticStatus.textContent = 'Diagnostics unavailable; rebuild the host bridge for BSF2 support.';
+    diagnosticEvents.textContent = '';
+    return;
+  }
+  const enabled = (bit) => (snapshot.faults & bit) === 0;
+  diagnosticStatus.textContent = (snapshot.bootStep ? 'Boot step '+snapshot.bootStep : 'Session ready')+
+    ' | microSD: '+(enabled(1)?'SIM available':'SIM unavailable')+
+    ' | keyboard: '+(enabled(2)?'SIM available':'SIM unavailable')+
+    ' | LCD: '+(enabled(4)?'SIM available':'SIM unavailable')+
+    ' | degraded mask: '+snapshot.degraded;
+  diagnosticEvents.textContent = snapshot.events.map(event => '['+event.seconds+'s] '+diagnosticNames[event.code]).join('\\n')+
+    '\\nOverwritten records: '+snapshot.overwritten;
+}
+for (const button of diagnosticButtons) button.addEventListener('click',()=>api.postMessage({type:'diagnostic',code:Number(button.dataset.diagnostic)}));
+diagnosticExport?.addEventListener('click',()=>api.postMessage({type:'exportDiagnostics'}));
 window.addEventListener('message', ({data}) => {
+  if (data?.type === 'diagnostics') showDiagnostics(data.snapshot);
   if (data?.type === 'appearance') appearance(data.appearance);
   if (data?.type === 'status') state(data.status);
   if (data?.type === 'frame') draw(data.frame);

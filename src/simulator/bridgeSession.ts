@@ -1,6 +1,11 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 
 import { FrameReader, isKey } from './bridgeProtocol';
+import {
+  type DiagnosticCommand,
+  type DiagnosticSnapshot,
+  isDiagnosticCommand,
+} from './diagnostics';
 
 export type BridgeStatus =
   'stopped' | 'starting' | 'running' | 'stopping' | 'error';
@@ -10,7 +15,7 @@ export function spawnBridge(
   command: string,
   cwd: string,
 ): ChildProcessWithoutNullStreams {
-  return spawn(command, [], {
+  return spawn(command, ['--diagnostics'], {
     cwd,
     shell: false,
     windowsHide: true,
@@ -32,7 +37,10 @@ export class BridgeSession {
 
   constructor(
     private readonly status: (status: BridgeStatus) => void,
-    private readonly frame: (frame: string) => void,
+    private readonly frame: (
+      frame: string,
+      diagnostics?: DiagnosticSnapshot,
+    ) => void,
     private readonly launch: Launch = spawnBridge,
   ) {}
 
@@ -102,6 +110,20 @@ export class BridgeSession {
     this.drain();
   }
 
+  diagnostic(code: DiagnosticCommand): void {
+    if (
+      !isDiagnosticCommand(code) ||
+      !this.reader.diagnostics ||
+      this.reader.diagnostics.bootStep ||
+      this.current !== 'running' ||
+      !this.visible ||
+      this.queue.length >= 16
+    )
+      return;
+    this.queue.push(code);
+    this.drain();
+  }
+
   stop(): Promise<void> {
     if (!this.child) return this.closed;
     if (this.current !== 'stopping' && this.current !== 'error') {
@@ -144,7 +166,8 @@ export class BridgeSession {
       clearTimeout(this.deadline);
       this.awaiting = false;
       if (this.current === 'starting') this.change('running');
-      this.frame(frame);
+      if (this.reader.diagnostics) this.frame(frame, this.reader.diagnostics);
+      else this.frame(frame);
       this.drain();
     } catch {
       this.fail();

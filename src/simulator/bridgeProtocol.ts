@@ -1,10 +1,18 @@
 import { type Appearance, isAppearance } from '../core/appearance';
-
+import {
+  decodeDiagnostics,
+  diagnosticBytes,
+  type DiagnosticCommand,
+  type DiagnosticSnapshot,
+  isDiagnosticCommand,
+} from './diagnostics';
 export const frameBytes = 240 * 135 * 2;
 const header = Buffer.from([66, 83, 70, 49, 240, 0, 135, 0]);
+const header2 = Buffer.from([66, 83, 70, 50, 240, 0, 135, 0]);
 export type PreviewAction =
-  | { type: 'ready' | 'start' | 'stop' | 'restart' }
+  | { type: 'ready' | 'start' | 'stop' | 'restart' | 'exportDiagnostics' }
   | { type: 'key'; code: number }
+  | { type: 'diagnostic'; code: DiagnosticCommand }
   | { type: 'appearance'; appearance: Appearance };
 
 export function isKey(code: unknown): code is number {
@@ -19,12 +27,13 @@ export function isKey(code: unknown): code is number {
 
 function control(
   type: unknown,
-): type is 'ready' | 'start' | 'stop' | 'restart' {
+): type is 'ready' | 'start' | 'stop' | 'restart' | 'exportDiagnostics' {
   return (
     type === 'ready' ||
     type === 'start' ||
     type === 'stop' ||
-    type === 'restart'
+    type === 'restart' ||
+    type === 'exportDiagnostics'
   );
 }
 
@@ -42,28 +51,60 @@ function appearanceAction(value: object): PreviewAction | undefined {
     : undefined;
 }
 
+function diagnosticAction(value: object): PreviewAction | undefined {
+  return Object.keys(value).length === 2 &&
+    'code' in value &&
+    isDiagnosticCommand(value.code)
+    ? { type: 'diagnostic', code: value.code }
+    : undefined;
+}
+
 export function previewAction(value: unknown): PreviewAction | undefined {
   if (!value || typeof value !== 'object' || !('type' in value))
     return undefined;
   if (control(value.type))
     return Object.keys(value).length === 1 ? { type: value.type } : undefined;
   if (value.type === 'appearance') return appearanceAction(value);
+  if (value.type === 'diagnostic') return diagnosticAction(value);
   return value.type === 'key' ? keyAction(value) : undefined;
 }
 
-/** Fixed-size accumulator. Multiple/oversized frames are protocol failures. */
+/** Fixed-size, backwards-compatible accumulator. Multiple/oversized frames are protocol failures. */
 export class FrameReader {
-  private readonly data = Buffer.alloc(header.length + frameBytes);
+  private readonly data = Buffer.alloc(
+    header.length + frameBytes + diagnosticBytes,
+  );
   private used = 0;
+  private version: number | undefined;
+  diagnostics: DiagnosticSnapshot | undefined;
+  private resolveVersion(): number {
+    const prefix = this.data.subarray(0, header.length);
+    const version = prefix.equals(header) ? 1 : prefix.equals(header2) ? 2 : 0;
+    if (!version || (this.version !== undefined && this.version !== version))
+      throw new Error('Unsupported simulator frame');
+    this.version = version;
+    return version;
+  }
   push(chunk: Buffer): string | undefined {
     if (chunk.length > this.data.length - this.used)
       throw new Error('Oversized simulator frame');
     chunk.copy(this.data, this.used);
     this.used += chunk.length;
-    if (this.used !== this.data.length) return undefined;
-    if (!this.data.subarray(0, header.length).equals(header))
-      throw new Error('Unsupported simulator frame');
+    if (this.used < header.length) return undefined;
+    const version = this.resolveVersion();
+    const length =
+      header.length + frameBytes + (version === 2 ? diagnosticBytes : 0);
+    if (this.used > length) throw new Error('Oversized simulator frame');
+    if (this.used !== length) return undefined;
+    this.diagnostics =
+      version === 2
+        ? decodeDiagnostics(
+            this.data.subarray(header.length + frameBytes, length),
+          )
+        : undefined;
     this.used = 0;
-    return this.data.subarray(header.length).toString('base64');
+    return this.data
+      .subarray(header.length, header.length + frameBytes)
+      .toString('base64');
   }
 }
