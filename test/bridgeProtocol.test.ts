@@ -6,6 +6,7 @@ import {
   isKey,
   previewAction,
 } from '../src/simulator/bridgeProtocol';
+import { decodeDiagnostics } from '../src/simulator/diagnostics';
 
 const packet = () =>
   Buffer.concat([
@@ -28,9 +29,9 @@ it('rejects invalid headers and oversize output', () => {
   expect(() => new FrameReader().push(Buffer.alloc(frameBytes + 8))).toThrow(
     'Unsupported',
   );
-  expect(() => new FrameReader().push(Buffer.alloc(frameBytes + 9))).toThrow(
-    'Oversized',
-  );
+  expect(() =>
+    new FrameReader().push(Buffer.concat([packet(), Buffer.alloc(1)])),
+  ).toThrow('Oversized');
 });
 
 it('validates message shapes and only accepts enumerated input', () => {
@@ -61,4 +62,70 @@ it('validates message shapes and only accepts enumerated input', () => {
     { type: 'unknown' },
   ])
     expect(previewAction(value)).toBeUndefined();
+});
+
+it('decodes an exact BSF2 packet and isolates typed diagnostic records', () => {
+  const snapshot = Buffer.alloc(168);
+  snapshot[1] = 1;
+  snapshot[2] = 1;
+  snapshot[3] = 1;
+  snapshot.writeUInt32LE(6, 4);
+  snapshot[8] = 23;
+  snapshot.writeUInt32LE(12, 9);
+  const bytes = Buffer.concat([
+    Buffer.from([66, 83, 70, 50, 240, 0, 135, 0]),
+    Buffer.alloc(frameBytes, 17),
+    snapshot,
+  ]);
+  const reader = new FrameReader();
+  expect(reader.push(bytes.subarray(0, 64808))).toBeUndefined();
+  expect(reader.push(bytes.subarray(64808))).toHaveLength(86400);
+  expect(reader.diagnostics).toEqual({
+    bootStep: 0,
+    faults: 1,
+    degraded: 1,
+    overwritten: 6,
+    events: [{ code: 23, seconds: 12 }],
+  });
+  expect(() => reader.push(packet())).toThrow('Unsupported');
+  snapshot[8] = 255;
+  expect(() =>
+    new FrameReader().push(Buffer.concat([bytes.subarray(0, 64808), snapshot])),
+  ).toThrow('Invalid event');
+  expect(previewAction({ type: 'diagnostic', code: 135 })).toEqual({
+    type: 'diagnostic',
+    code: 135,
+  });
+  expect(
+    previewAction({ type: 'diagnostic', code: 135, path: 'x' }),
+  ).toBeUndefined();
+  expect(previewAction({ type: 'diagnostic', code: 141 })).toBeUndefined();
+  expect(previewAction({ type: 'exportDiagnostics' })).toEqual({
+    type: 'exportDiagnostics',
+  });
+});
+
+it('rejects malformed or out-of-range diagnostics before publishing a snapshot', () => {
+  for (const [offset, value] of [
+    [0, 33],
+    [1, 8],
+    [2, 8],
+    [3, 33],
+  ] as const) {
+    const snapshot = Buffer.alloc(168);
+    snapshot[offset] = value;
+    expect(() => decodeDiagnostics(snapshot)).toThrow('Invalid diagnostics');
+  }
+  expect(() => decodeDiagnostics(Buffer.alloc(167))).toThrow(
+    'Invalid diagnostics',
+  );
+  expect(() => decodeDiagnostics(Buffer.alloc(169))).toThrow(
+    'Invalid diagnostics',
+  );
+  expect(decodeDiagnostics(Buffer.alloc(168)).events).toEqual([]);
+  expect(previewAction({ type: 'diagnostic', code: '135' })).toBeUndefined();
+  expect(previewAction({ type: 'diagnostic', foo: 135 })).toBeUndefined();
+  expect(() =>
+    new FrameReader().push(Buffer.alloc(frameBytes + 8 + 169)),
+  ).toThrow('Oversized');
 });

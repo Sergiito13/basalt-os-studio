@@ -38,6 +38,7 @@ const required = [
   'extension/dist/views/appearanceStyles.js',
   'extension/dist/views/previewScript.js',
   'extension/dist/simulator/bridgeProtocol.js',
+  'extension/dist/simulator/diagnostics.js',
   'extension/dist/simulator/bridgeSession.js',
   'extension/dist/simulator/desktopSimulator.js',
   'extension/dist/simulator/simulatorCommands.js',
