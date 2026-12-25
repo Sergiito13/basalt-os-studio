@@ -54,7 +54,7 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-simple-import-sort": "^12.1.1",
     "fflate": "^0.8.2",
-    "jscpd": "^4.0.5",
+    "jscpd": "^5.4.4",
     "madge": "^8.0.0",
     "prettier": "^3.6.0",
     "three": "0.188.0",
