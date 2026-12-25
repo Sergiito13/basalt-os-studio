@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 
 import { BuildCenter } from '../src/build/buildCenter';
 import type { planBuild } from '../src/build/buildPlan';
+import { FirmwareHistory } from '../src/build/firmwareHistory';
 
 vi.mock('vscode', async () => (await import('./support/api.js')).editorApi());
 let root: string;
@@ -98,11 +99,13 @@ it('shows actual partition budget from a completed firmware task fixture', async
     label: 'fixture',
     result,
   });
+  const history = new FirmwareHistory();
   center = new BuildCenter(
     vi.fn(),
     () => false,
     planner,
     () => Promise.resolve('diagnostics'),
+    history,
   );
   // Re-registering the center replaces the listeners in this fixture.
   await center.firmware();
@@ -128,6 +131,19 @@ it('shows actual partition budget from a completed firmware task fixture', async
       },
     }),
   );
+  const project = vscode.Uri.file(root).toString();
+  expect(history.list(project, 'diagnostics')).toMatchObject([
+    { status: 'passed', firmware: { remaining: 62672 } },
+  ]);
+  vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
+  await center.clearHistory();
+  expect(history.list(project, 'diagnostics')).toHaveLength(1);
+  // VS Code returns the chosen button label; the mock emulates the actual modal.
+  vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce({
+    title: 'Clear',
+  });
+  await center.clearHistory();
+  expect(history.list(project, 'diagnostics')).toHaveLength(0);
 });
 
 it('records local toolchain unavailability without executing a task', async () => {

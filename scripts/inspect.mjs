@@ -34,6 +34,7 @@ const required = [
   'extension/dist/build/buildPlan.js',
   'extension/dist/build/buildResults.js',
   'extension/dist/build/buildCenter.js',
+  'extension/dist/build/firmwareHistory.js',
   'extension/dist/views/buildTreeItems.js',
   'extension/dist/views/appearanceStyles.js',
   'extension/dist/views/previewScript.js',

@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 
 import { BuildCenter } from './build/buildCenter';
+import { FirmwareHistory, type HistoryStorage } from './build/firmwareHistory';
 import { AppearancePreference, appearanceStorageKey } from './core/appearance';
+import { firmwareProfiles } from './core/buildTypes';
 import { studioIds } from './core/studioIds';
 import { SerialMonitor } from './serial/serialMonitor';
 import { registerSimulatorCommands } from './simulator/simulatorCommands';
@@ -12,6 +14,7 @@ import { detectProject } from './workspace/projectDetection';
 
 export function activate(
   context: Pick<vscode.ExtensionContext, 'subscriptions'> & {
+    workspaceState?: HistoryStorage;
     globalState: {
       get(key: string): unknown;
       update(key: string, value: unknown): PromiseLike<void>;
@@ -19,11 +22,20 @@ export function activate(
   },
 ): void {
   if (!vscode.workspace.isTrusted) return;
+  const history = new FirmwareHistory(context.workspaceState);
   const tree = new ProjectTree(
     () => vscode.workspace.workspaceFolders ?? [],
     (root) => detectProject((marker) => readLocalMarker(root, marker)),
     () => center.records(),
     () => serial.status,
+    () =>
+      (vscode.workspace.workspaceFolders ?? []).flatMap((folder) =>
+        firmwareProfiles.map((profile) => ({
+          name: folder.name,
+          profile,
+          entries: history.list(folder.uri.toString(), profile),
+        })),
+      ),
   );
   const preference = new AppearancePreference(
     () => context.globalState.get(appearanceStorageKey),
@@ -33,6 +45,9 @@ export function activate(
   const center = new BuildCenter(
     () => tree.refresh(),
     (folder) => preview.usesProject(folder),
+    undefined,
+    undefined,
+    history,
   );
   const serial = new SerialMonitor(() => tree.refresh());
   context.subscriptions.push(
