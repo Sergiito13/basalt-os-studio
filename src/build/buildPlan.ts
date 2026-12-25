@@ -23,13 +23,20 @@ const dockerEnvironment = {
 };
 
 // The existing CI script remains authoritative, including its 32KiB reserve gate.
-// Capture only its bounded metric line; logs stay on the task terminal or in temporary container storage.
+// Capture only bounded metric rows; full output stays in VS Code task terminal.
 const capture = `set -u
-log=$(mktemp) || exit 2
-bash tools/check-cardputer.sh "$1" | tee "$log"
+bash tools/check-cardputer.sh "$1" | awk '
+{
+  print
+  fflush()
+  if (length($0) <= 256 && $0 ~ /^Factory app: [0-9]+ . [0-9]+ bytes, free -?[0-9]+ bytes/) app=$0
+  if (length($0) <= 256 && $0 ~ /^[[:space:]]*[^[:alnum:]]+[[:space:]]*DIRAM[[:space:]]+[^[:alnum:]]/) diram=$0
+}
+END {
+  if (app != "") print app > "/studio-result/metrics.txt"
+  if (diram != "") print diram > "/studio-result/diram.txt"
+}'
 rc=\${PIPESTATUS[0]}
-grep -E '^Factory app: [0-9]+ / [0-9]+ bytes, free -?[0-9]+ bytes \\(-?[0-9]+\\.[0-9]+%\\); minimum [0-9]+ bytes$' "$log" | tail -n 1 > /studio-result/metrics.txt
-rm -f -- "$log"
 exit "$rc"`;
 
 export type BuildPlan =
@@ -131,7 +138,7 @@ async function firmwarePlan(
   const id = imageId((await inspect(host)) ?? '');
   if (!id)
     return unavailable(
-      'Local Docker engine or cached ESP-IDF 5.5.4 image unavailable. No download attempted.',
+      'Local Docker engine or cached ESP-IDF 5.5.4 image unavailable. Start the local Linux engine and prepare the image yourself, then retry. No download attempted.',
     );
   const result = await newResult();
   if (!mountSafe(result)) {

@@ -162,3 +162,32 @@ it('blocks commands in untrusted workspaces and while the preview owns the proje
   expect(vscode.tasks.executeTask).not.toHaveBeenCalled();
   expect(vscode.window.showWarningMessage).toHaveBeenCalled();
 });
+
+it('cancels only the selected firmware task, without reporting the terminated exit as failure', async () => {
+  center.dispose();
+  const planner = vi.fn<typeof planBuild>().mockResolvedValue({
+    kind: 'ready',
+    command: 'docker',
+    args: [],
+    cwd: root,
+    label: 'fixture',
+  });
+  center = new BuildCenter(
+    vi.fn(),
+    () => false,
+    planner,
+    () => Promise.resolve('smoke'),
+  );
+  await center.firmware();
+  if (!execution) throw new Error('Expected task');
+  const terminate = vi.spyOn(execution, 'terminate');
+  await center.cancelFirmware();
+  if (!execution) throw new Error('Expected task');
+  expect(terminate).toHaveBeenCalledTimes(1);
+  if (!execution) throw new Error('Expected task');
+  vi.mocked(vscode.tasks.onDidEndTaskProcess).mock.calls.at(-1)?.[0]({
+    execution,
+    exitCode: 1,
+  });
+  await vi.waitFor(() => expect(center.records()[0]?.status).toBe('cancelled'));
+});

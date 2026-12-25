@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -108,4 +109,58 @@ it('requires a fixed workflow and cached image, without pulling or mounting a so
   expect(localDockerHost('other')).toBeUndefined();
   expect(imageId('remote:foo')).toBeUndefined();
   expect(imageId(id + '\n')).toBe(id);
+});
+
+it('executes the fixed capture with a local synthetic runner, preserving exit and bounded rows', async () => {
+  await mkdir(join(root, 'tools'));
+  await mkdir(join(root, 'firmware', 'cardputer-adv'), { recursive: true });
+  await mkdir(join(root, 'result'));
+  await writeFile(
+    join(root, 'firmware', 'cardputer-adv', 'CMakeLists.txt'),
+    'fixture',
+  );
+  await writeFile(
+    join(root, 'tools', 'check-cardputer.sh'),
+    "printf '%s\n' 'Factory app: 101 / 100 bytes, free -1 bytes (-1.00%); minimum 10 bytes' '| DIRAM | 25 | 25 | 75 | 100 |' 'Other log line'; exit 7\n",
+  );
+  const plan = await planBuild(root, process.platform, 'interactive', () =>
+    Promise.resolve('sha256:' + 'a'.repeat(64)),
+  );
+  if (plan.kind !== 'ready' || !plan.result) throw new Error('Expected plan');
+  try {
+    const script = plan.args.at(-3);
+    if (!script) throw new Error('Expected fixed script');
+    const bash =
+      process.platform === 'win32'
+        ? join(
+            process.env.ProgramFiles ?? 'C:\\Program Files',
+            'Git',
+            'bin',
+            'bash.exe',
+          )
+        : '/bin/bash';
+    const result = spawnSync(
+      bash,
+      [
+        '-c',
+        script.replaceAll('/studio-result', './result'),
+        'studio-build',
+        'interactive',
+      ],
+      { cwd: root, encoding: 'utf8', timeout: 5000, windowsHide: true },
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.status).toBe(7);
+    expect(result.stdout).toContain('Other log line');
+    expect(
+      (await readFile(join(root, 'result', 'metrics.txt'), 'utf8')).trim(),
+    ).toBe(
+      'Factory app: 101 / 100 bytes, free -1 bytes (-1.00%); minimum 10 bytes',
+    );
+    expect(
+      (await readFile(join(root, 'result', 'diram.txt'), 'utf8')).trim(),
+    ).toBe('| DIRAM | 25 | 25 | 75 | 100 |');
+  } finally {
+    await cleanupResult(plan.result);
+  }
 });

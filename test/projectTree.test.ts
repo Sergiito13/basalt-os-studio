@@ -61,6 +61,7 @@ it('groups projects and exposes only actual simulator commands', async () => {
   const tools = await tree.getChildren(firmware);
   expect(tools.map((item) => item.command?.command)).toEqual([
     studioIds.buildFirmware,
+    studioIds.cancelFirmware,
     studioIds.buildHost,
     studioIds.runHostTests,
     undefined,

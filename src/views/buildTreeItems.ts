@@ -1,6 +1,10 @@
 import * as vscode from 'vscode';
 
-import { type BuildRecord, operationLabel } from '../core/buildTypes';
+import {
+  type BuildRecord,
+  isFirmwareProfile,
+  operationLabel,
+} from '../core/buildTypes';
 import { studioIds } from '../core/studioIds';
 
 function item(
@@ -44,6 +48,29 @@ function resultItems(record: BuildRecord): vscode.TreeItem[] {
   return [...rows, ...measurementRows(record)];
 }
 
+function diramRows(record: BuildRecord): vscode.TreeItem[] {
+  const rows: vscode.TreeItem[] = [];
+  if (
+    isFirmwareProfile(record.operation) &&
+    ['passed', 'failed'].includes(record.status)
+  ) {
+    rows.push(
+      record.diram
+        ? item(
+            'Linked DIRAM: ' +
+              record.diram.used +
+              ' / ' +
+              record.diram.capacity +
+              ' B',
+            'dashboard',
+            undefined,
+            'remaining ' + record.diram.remaining + ' B (linker)',
+          )
+        : item('Linked DIRAM unavailable', 'info'),
+    );
+  }
+  return rows;
+}
 function measurementRows(record: BuildRecord): vscode.TreeItem[] {
   const rows: vscode.TreeItem[] = [];
   if (record.firmware) {
@@ -60,6 +87,7 @@ function measurementRows(record: BuildRecord): vscode.TreeItem[] {
       ),
     );
   }
+  rows.push(...diramRows(record));
   if (record.tests) {
     const { tests, failed, skipped, disabled } = record.tests;
     rows.push(
@@ -88,6 +116,7 @@ export function buildTreeItems(
 ): vscode.TreeItem[] {
   const actions = [
     item('Configure/build ADV firmware', 'gear', studioIds.buildFirmware),
+    item('Cancel firmware build', 'debug-stop', studioIds.cancelFirmware),
     item('Build host targets', 'tools', studioIds.buildHost),
     item('Run host tests', 'beaker', studioIds.runHostTests),
   ];

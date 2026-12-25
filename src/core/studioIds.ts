@@ -7,6 +7,7 @@ export const studioIds = {
   launchSimulator: 'basaltStudio.simulator.launch',
   buildBridge: 'basaltStudio.simulator.buildBridge',
   buildFirmware: 'basaltStudio.firmware.build',
+  cancelFirmware: 'basaltStudio.firmware.cancel',
   buildHost: 'basaltStudio.tests.buildHost',
   runHostTests: 'basaltStudio.tests.runHost',
   previewSimulator: 'basaltStudio.simulator.preview',

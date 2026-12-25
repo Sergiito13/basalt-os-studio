@@ -6,8 +6,10 @@ import { expect, it } from 'vitest';
 
 import {
   cleanupResult,
+  parseDiramMetrics,
   parseFirmwareMetrics,
   parseTestMetrics,
+  readDiramMetrics,
   readFirmwareMetrics,
   readTestMetrics,
 } from '../src/build/buildResults';
@@ -62,13 +64,21 @@ it('reads only the isolated expected files and never removes other paths', async
   const other = await mkdtemp(join(parent, 'other-result-'));
   try {
     expect(await readFirmwareMetrics(root)).toBeUndefined();
+    expect(await readDiramMetrics(root)).toBeUndefined();
     await mkdir(join(root, 'metrics.txt'));
     expect(await readFirmwareMetrics(root)).toBeUndefined();
+    expect(await readDiramMetrics(root)).toBeUndefined();
     await rm(join(root, 'metrics.txt'), { recursive: true });
     await writeFile(join(root, 'metrics.txt'), firmware);
     expect(await readFirmwareMetrics(root)).toMatchObject({ remaining: 62672 });
     await writeFile(join(root, 'metrics.txt'), firmware + ' '.repeat(300));
     expect(await readFirmwareMetrics(root)).toBeUndefined();
+    expect(await readDiramMetrics(root)).toBeUndefined();
+    await writeFile(join(root, 'diram.txt'), '| DIRAM | 25 | 25 | 75 | 100 |');
+    expect(await readDiramMetrics(root)).toMatchObject({
+      used: 25,
+      remaining: 75,
+    });
     await writeFile(join(root, 'tests.xml'), junit + ' '.repeat(10000));
     expect(await readTestMetrics(root)).toMatchObject({ tests: 3 });
     await expect(cleanupResult(other)).rejects.toThrow('Unrecognized');
@@ -76,4 +86,23 @@ it('reads only the isolated expected files and never removes other paths', async
     await cleanupResult(root);
     await rm(other, { recursive: true, force: true });
   }
+});
+
+it('accepts linked DIRAM table rows only when byte counts and rounded percent agree', () => {
+  expect(
+    parseDiramMetrics('│ DIRAM │ 175104 │ 51.28 │ 166360 │ 341464 │'),
+  ).toEqual({ used: 175104, remaining: 166360, capacity: 341464 });
+  expect(parseDiramMetrics('| DIRAM | 25 | 25.00 | 75 | 100 |')).toEqual({
+    used: 25,
+    remaining: 75,
+    capacity: 100,
+  });
+  for (const row of [
+    '',
+    '| IRAM | 25 | 25 | 75 | 100 |',
+    '| DIRAM | 25 | 25 | 74 | 100 |',
+    '| DIRAM | 25 | 20 | 75 | 100 |',
+    '| DIRAM | 0 | 0 | 0 | 0 |',
+  ])
+    expect(parseDiramMetrics(row)).toBeUndefined();
 });

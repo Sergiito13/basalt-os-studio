@@ -26,6 +26,11 @@ export type FirmwareMetrics = {
   remaining: number;
   minimum: number;
 };
+export type DiramMetrics = {
+  used: number;
+  capacity: number;
+  remaining: number;
+};
 export type TestMetrics = {
   tests: number;
   failed: number;
@@ -40,6 +45,7 @@ export type BuildRecord = {
   exitCode?: number;
   reason?: string;
   firmware?: FirmwareMetrics;
+  diram?: DiramMetrics;
   tests?: TestMetrics;
 };
 export type BuildStatus =
