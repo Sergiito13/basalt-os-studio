@@ -240,6 +240,25 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 <p>Restart above resets all injected faults and the RAM-only journal. Keyboard and LCD losses are modeled at the simulator boundary, not physical driver tests.</p>
 <pre id="diagnostic-events" aria-label="Latest system events"></pre>
 </details>
+<details class="zoom-panel" id="hardware-lab">
+<summary>Hardware self-check laboratory (simulated host)</summary>
+<p>Start the hardware lab with a rebuilt BSF3 bridge. Open Apps → Monitor (or terminal <code>monitor</code>), then move down to System Diagnostics (page 4). Fn+1/F1 opens the actual BasaltOS self-check. The LCD above shows the genuine native render, including five RGB patterns.</p>
+<button type="button" data-action="startHardware">Start hardware lab</button>
+<p id="hardware-status" role="status">Hardware lab not connected. No physical measurements.</p>
+<p id="hardware-observations">microSD simulated; battery unavailable. No physical device connection.</p>
+<div aria-label="Hardware self-check controls">
+<button type="button" data-hardware-key="132" data-hardware-role="open" disabled>Open self-check (Fn+1)</button>
+<button type="button" data-hardware-key="13" data-hardware-role="confirm" disabled>Confirm / start (OK)</button>
+<button type="button" data-hardware-key="133" data-hardware-role="fail" disabled>Fail (Fn+2)</button>
+<button type="button" data-hardware-key="132" data-hardware-role="skip" disabled>Skip (Fn+1)</button>
+<button type="button" data-hardware-key="27" data-hardware-role="cancel" disabled>Cancel (Esc)</button>
+<button type="button" data-hardware-key="128" data-hardware-role="direction" disabled>Left</button>
+<button type="button" data-hardware-key="129" data-hardware-role="direction" disabled>Right</button>
+<button type="button" data-hardware-key="130" data-hardware-role="direction" disabled>Up</button>
+<button type="button" data-hardware-key="131" data-hardware-role="direction" disabled>Down</button>
+</div>
+<p>Results apply only to the host simulation. No battery, pixel, electronic or storage-media certification is claimed.</p>
+</details>
 </main>
 <script nonce="${nonce}">${previewScript}</script>
 ${resources ? `<script nonce="${nonce}" src="${resources.script}"></script>` : ''}

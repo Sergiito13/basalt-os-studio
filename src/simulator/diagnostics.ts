@@ -1,4 +1,22 @@
 export const diagnosticBytes = 168;
+export const hardwareBytes = 5;
+export interface HardwareCheckSnapshot {
+  readonly step: number;
+  readonly pixels: number;
+  readonly keyboard: number;
+  readonly keys: number;
+  readonly ready: boolean;
+}
+export function decodeHardware(bytes: Buffer): HardwareCheckSnapshot {
+  if (bytes.length !== hardwareBytes) throw new Error('Invalid hardware check');
+  return {
+    step: bounded(bytes[0], 8),
+    pixels: bounded(bytes[1], 3),
+    keyboard: bounded(bytes[2], 3),
+    keys: bounded(bytes[3], 15),
+    ready: bounded(bytes[4], 1) === 1,
+  };
+}
 export const diagnosticCommands = [135, 136, 137, 138, 139, 140] as const;
 export type DiagnosticCommand = (typeof diagnosticCommands)[number];
 export function isDiagnosticCommand(
@@ -41,8 +59,13 @@ export const eventNames = [
   'Recovered Wi-Fi',
   'Interrupted boot',
   'Safe settings restored',
+  'App step overrun',
+  'App cancellation requested',
+  'App finished',
+  'App failed',
 ] as const;
 export interface DiagnosticSnapshot {
+  readonly hardware?: HardwareCheckSnapshot;
   readonly bootStep: number;
   readonly faults: number;
   readonly degraded: number;
@@ -57,17 +80,21 @@ function bounded(value: number | undefined, max: number): number {
     throw new Error('Invalid diagnostics');
   return value;
 }
-export function decodeDiagnostics(bytes: Buffer): DiagnosticSnapshot {
+export function decodeDiagnostics(
+  bytes: Buffer,
+  extended = false,
+): DiagnosticSnapshot {
   if (bytes.length !== diagnosticBytes) throw new Error('Invalid diagnostics');
   const bootStep = bounded(bytes[0], 32),
     faults = bounded(bytes[1], 7),
     degraded = bounded(bytes[2], 7),
     count = bounded(bytes[3], 32);
   const events = [];
+  const eventLimit = extended ? eventNames.length : 31;
   for (let i = 0; i < count; i++) {
     const offset = 8 + i * 5;
     const code = bytes[offset];
-    if (code === undefined || code >= eventNames.length)
+    if (code === undefined || code >= eventLimit)
       throw new Error('Invalid event');
     events.push({ code, seconds: bytes.readUInt32LE(offset + 1) });
   }

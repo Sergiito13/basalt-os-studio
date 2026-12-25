@@ -9,13 +9,18 @@ import {
 
 export type BridgeStatus =
   'stopped' | 'starting' | 'running' | 'stopping' | 'error';
-type Launch = (command: string, cwd: string) => ChildProcessWithoutNullStreams;
+type Launch = (
+  command: string,
+  cwd: string,
+  hardware?: boolean,
+) => ChildProcessWithoutNullStreams;
 
 export function spawnBridge(
   command: string,
   cwd: string,
+  hardware = false,
 ): ChildProcessWithoutNullStreams {
-  return spawn(command, ['--diagnostics'], {
+  return spawn(command, [hardware ? '--hardware-check' : '--diagnostics'], {
     cwd,
     shell: false,
     windowsHide: true,
@@ -59,12 +64,14 @@ export class BridgeSession {
     this.status(status);
   }
 
-  start(command: string, cwd: string): void {
+  start(command: string, cwd: string, hardware = false): void {
     if (this.child) return;
     this.reader = new FrameReader();
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = this.launch(command, cwd);
+      child = hardware
+        ? this.launch(command, cwd, true)
+        : this.launch(command, cwd);
     } catch {
       this.change('error');
       return;

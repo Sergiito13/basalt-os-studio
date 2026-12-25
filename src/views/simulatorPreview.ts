@@ -37,6 +37,7 @@ export class SimulatorPreview implements vscode.Disposable {
   private diagnostics: DiagnosticSnapshot | undefined;
   private generation = 0;
   private selecting = false;
+  private hardwareMode = false;
 
   constructor(private readonly appearance: AppearancePreference) {}
 
@@ -187,7 +188,10 @@ export class SimulatorPreview implements vscode.Disposable {
     return { folder, plan };
   }
 
-  private async start(preferred?: vscode.WorkspaceFolder): Promise<void> {
+  private async start(
+    preferred?: vscode.WorkspaceFolder,
+    hardware = false,
+  ): Promise<void> {
     const session = this.session;
     if (
       !session ||
@@ -204,7 +208,8 @@ export class SimulatorPreview implements vscode.Disposable {
       if (!prepared || token !== this.generation || !stillOpen(prepared.folder))
         return;
       this.folder = prepared.folder;
-      session.start(prepared.plan.command, prepared.plan.cwd);
+      this.hardwareMode = hardware;
+      session.start(prepared.plan.command, prepared.plan.cwd, hardware);
     } finally {
       if (token === this.generation) this.selecting = false;
     }
@@ -237,7 +242,7 @@ export class SimulatorPreview implements vscode.Disposable {
     const folder = this.folder;
     await session.stop();
     if (token === this.generation && this.session === session)
-      await this.start(folder);
+      await this.start(folder, this.hardwareMode);
   }
 
   private key(session: BridgeSession, code: number): void {
@@ -258,6 +263,15 @@ export class SimulatorPreview implements vscode.Disposable {
     if (this.folder && stillOpen(this.folder)) session.diagnostic(code);
   }
 
+  private async handleAuxiliary(
+    session: BridgeSession,
+    action: PreviewAction,
+  ): Promise<void> {
+    if (action.type === 'diagnostic') this.inject(session, action.code);
+    if (action.type === 'exportDiagnostics') await this.exportDiagnostics();
+    if (action.type === 'appearance')
+      await this.changeAppearance(action.appearance);
+  }
   private async handle(action: PreviewAction): Promise<void> {
     const session = this.session;
     if (!session) return;
@@ -266,7 +280,8 @@ export class SimulatorPreview implements vscode.Disposable {
         this.resync(session);
         break;
       case 'start':
-        await this.start();
+      case 'startHardware':
+        await this.start(undefined, action.type === 'startHardware');
         break;
       case 'stop':
         await this.stop(session);
@@ -277,14 +292,8 @@ export class SimulatorPreview implements vscode.Disposable {
       case 'key':
         this.key(session, action.code);
         break;
-      case 'diagnostic':
-        this.inject(session, action.code);
-        break;
-      case 'exportDiagnostics':
-        await this.exportDiagnostics();
-        break;
-      case 'appearance':
-        await this.changeAppearance(action.appearance);
+      default:
+        await this.handleAuxiliary(session, action);
         break;
     }
   }

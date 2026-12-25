@@ -126,6 +126,77 @@ it('rejects malformed or out-of-range diagnostics before publishing a snapshot',
   expect(previewAction({ type: 'diagnostic', code: '135' })).toBeUndefined();
   expect(previewAction({ type: 'diagnostic', foo: 135 })).toBeUndefined();
   expect(() =>
-    new FrameReader().push(Buffer.alloc(frameBytes + 8 + 169)),
+    new FrameReader().push(Buffer.alloc(frameBytes + 8 + 174)),
   ).toThrow('Oversized');
+});
+
+it('accepts explicit BSF3 hardware state and rejects out-of-range fields', () => {
+  const header = Buffer.from([66, 83, 70, 51, 240, 0, 135, 0]);
+  const frame = Buffer.alloc(frameBytes);
+  const diagnostic = Buffer.alloc(168);
+  const hardware = Buffer.from([7, 1, 0, 15, 1]);
+  const reader = new FrameReader();
+  const packet = Buffer.concat([header, frame, diagnostic, hardware]);
+  expect(reader.push(packet.subarray(0, packet.length - 2))).toBeUndefined();
+  expect(reader.push(packet.subarray(packet.length - 2))).toHaveLength(86400);
+  expect(reader.diagnostics?.hardware).toEqual({
+    step: 7,
+    pixels: 1,
+    keyboard: 0,
+    keys: 15,
+    ready: true,
+  });
+  for (const [index, value] of [
+    [0, 9],
+    [1, 4],
+    [2, 4],
+    [3, 16],
+    [4, 2],
+  ] as const) {
+    const invalid = Buffer.from(hardware);
+    invalid[index] = value;
+    expect(() =>
+      new FrameReader().push(
+        Buffer.concat([header, frame, diagnostic, invalid]),
+      ),
+    ).toThrow('Invalid diagnostics');
+  }
+  expect(previewAction({ type: 'startHardware' })).toEqual({
+    type: 'startHardware',
+  });
+  expect(
+    previewAction({ type: 'startHardware', command: 'x' }),
+  ).toBeUndefined();
+});
+
+it('retains the BSF2 event vocabulary but exposes the four real supervisor events through BSF3', () => {
+  const diagnostic = Buffer.alloc(168);
+  diagnostic[3] = 4;
+  for (let i = 0; i < 4; i++) {
+    diagnostic[8 + i * 5] = 31 + i;
+    diagnostic.writeUInt32LE(i, 9 + i * 5);
+  }
+  const old = Buffer.concat([
+    Buffer.from([66, 83, 70, 50, 240, 0, 135, 0]),
+    Buffer.alloc(frameBytes),
+    diagnostic,
+  ]);
+  const modern = Buffer.concat([
+    Buffer.from([66, 83, 70, 51, 240, 0, 135, 0]),
+    Buffer.alloc(frameBytes),
+    diagnostic,
+    Buffer.alloc(5),
+  ]);
+  expect(() => new FrameReader().push(old)).toThrow('Invalid event');
+  const reader = new FrameReader();
+  expect(reader.push(modern)).toHaveLength(86400);
+  expect(reader.diagnostics?.events).toEqual(
+    [31, 32, 33, 34].map((code, seconds) => ({ code, seconds })),
+  );
+  diagnostic[8] = 35;
+  expect(() =>
+    new FrameReader().push(
+      Buffer.concat([modern.subarray(0, 64808), diagnostic, Buffer.alloc(5)]),
+    ),
+  ).toThrow('Invalid event');
 });
