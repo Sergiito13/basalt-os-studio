@@ -1,4 +1,22 @@
 export const diagnosticBytes = 168;
+export const hardwareBytes = 5;
+export interface HardwareCheckSnapshot {
+  readonly step: number;
+  readonly pixels: number;
+  readonly keyboard: number;
+  readonly keys: number;
+  readonly ready: boolean;
+}
+export function decodeHardware(bytes: Buffer): HardwareCheckSnapshot {
+  if (bytes.length !== hardwareBytes) throw new Error('Invalid hardware check');
+  return {
+    step: bounded(bytes[0], 8),
+    pixels: bounded(bytes[1], 3),
+    keyboard: bounded(bytes[2], 3),
+    keys: bounded(bytes[3], 15),
+    ready: bounded(bytes[4], 1) === 1,
+  };
+}
 export const diagnosticCommands = [135, 136, 137, 138, 139, 140] as const;
 export type DiagnosticCommand = (typeof diagnosticCommands)[number];
 export function isDiagnosticCommand(
@@ -43,6 +61,7 @@ export const eventNames = [
   'Safe settings restored',
 ] as const;
 export interface DiagnosticSnapshot {
+  readonly hardware?: HardwareCheckSnapshot;
   readonly bootStep: number;
   readonly faults: number;
   readonly degraded: number;

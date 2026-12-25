@@ -61,7 +61,24 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   const exportButton = button({});
   const diagnosticStatus = { textContent: '' };
   const diagnosticEvents = { textContent: '' };
-  const controls = [start, stop, restart],
+  const hardwareStart = button({ action: 'startHardware' });
+  const hardwareStatus = { textContent: '' },
+    hardwareObservations = { textContent: '' };
+  const openCheck = button({ hardwareKey: '132', hardwareRole: 'open' });
+  const confirmCheck = button({ hardwareKey: '13', hardwareRole: 'confirm' });
+  const skipCheck = button({ hardwareKey: '132', hardwareRole: 'skip' });
+  const failCheck = button({ hardwareKey: '133', hardwareRole: 'fail' });
+  const cancelCheck = button({ hardwareKey: '27', hardwareRole: 'cancel' });
+  const dirCheck = button({ hardwareKey: '128', hardwareRole: 'direction' });
+  const hardware = [
+    openCheck,
+    confirmCheck,
+    skipCheck,
+    failCheck,
+    cancelCheck,
+    dirCheck,
+  ];
+  const controls = [start, stop, restart, hardwareStart],
     keys = [shift, fn, letter, down, one];
   const elements = new Map<string, unknown>([
     ['lcd', canvas],
@@ -74,6 +91,8 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['diagnostic-status', diagnosticStatus],
     ['diagnostic-events', diagnosticEvents],
     ['diagnostic-export', exportButton],
+    ['hardware-status', hardwareStatus],
+    ['hardware-observations', hardwareObservations],
     ['appearance', selector],
     ['device', device],
     ['skin-caption', caption],
@@ -92,7 +111,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
             ? keys
             : selector === '[data-diagnostic]'
               ? [fault]
-              : [],
+              : selector === '[data-hardware-key]'
+                ? hardware
+                : [],
     },
     window: {
       addEventListener: (type: string, handler: (event: unknown) => void) =>
@@ -103,6 +124,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   const emit = (data: unknown) => windowListeners.get('message')?.({ data });
   expect(messages).toHaveBeenCalledWith({ type: 'ready' });
   expect(stop.disabled).toBe(true);
+  expect(hardwareStart.disabled).toBe(false);
+  trigger(hardwareStart, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'startHardware' });
   emit({ type: 'diagnostics' });
   expect(fault.disabled).toBe(true);
   expect(exportButton.disabled).toBe(true);
@@ -142,6 +166,42 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   start.listeners.get('click')?.({});
   expect(messages).toHaveBeenCalledWith({ type: 'start' });
   emit({ type: 'status', status: 'running' });
+  expect(hardwareStart.disabled).toBe(true);
+  const h = { step: 0, pixels: 0, keyboard: 0, keys: 0, ready: true };
+  const show = (hardwareState: typeof h) =>
+    emit({
+      type: 'diagnostics',
+      snapshot: { ...snapshot, bootStep: 0, hardware: hardwareState },
+    });
+  show(h);
+  expect(openCheck.disabled).toBe(false);
+  expect(confirmCheck.disabled).toBe(true);
+  trigger(openCheck, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 132 });
+  show({ ...h, step: 2 });
+  expect(hardwareStatus.textContent).toContain('Red');
+  expect(confirmCheck.disabled).toBe(false);
+  expect(skipCheck.disabled).toBe(false);
+  expect(failCheck.disabled).toBe(false);
+  trigger(failCheck, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 133 });
+  show({ ...h, step: 7, keys: 7, pixels: 2 });
+  expect(confirmCheck.disabled).toBe(true);
+  expect(dirCheck.disabled).toBe(false);
+  trigger(dirCheck, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 128 });
+  show({ ...h, step: 7, keys: 15, pixels: 2 });
+  expect(confirmCheck.disabled).toBe(false);
+  trigger(confirmCheck, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 13 });
+  show({ ...h, step: 8, keys: 15, pixels: 2, keyboard: 1 });
+  expect(hardwareStatus.textContent).toContain('SIM: failed');
+  expect(hardwareObservations.textContent).toContain('battery: unavailable');
+  expect(cancelCheck.disabled).toBe(false);
+  trigger(cancelCheck, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 27 });
+  emit({ type: 'diagnostics' });
+  expect(cancelCheck.disabled).toBe(true);
   expect(stop.disabled).toBe(false);
   const bytes = Buffer.alloc(64800);
   bytes.writeUInt16LE(0xf800, 0);

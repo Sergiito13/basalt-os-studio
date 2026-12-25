@@ -186,6 +186,7 @@ it('requires a trusted local recognized project and fixed built bridge before ex
     panel?.message({ type: 'start' });
     await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(1));
     expect(launch.mock.calls[0]?.[0]).toContain('basalt_studio_bridge');
+    expect(launch.mock.calls[0]?.[2]).toBe(false);
     panel?.message({ type: 'stop' });
     await vi.waitFor(() =>
       expect(panel?.webview.postMessage).toHaveBeenCalledWith({
@@ -193,6 +194,9 @@ it('requires a trusted local recognized project and fixed built bridge before ex
         status: 'stopped',
       }),
     );
+    panel?.message({ type: 'startHardware' });
+    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
+    expect(launch.mock.calls[1]?.[2]).toBe(true);
   } finally {
     preview.dispose();
     await rm(root, { recursive: true, force: true });

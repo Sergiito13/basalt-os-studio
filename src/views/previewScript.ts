@@ -51,7 +51,7 @@ function state(value) {
   status.textContent = labels[value] || 'Unknown state';
   for (const button of controls) {
     const action = button.dataset.action;
-    button.disabled = action === 'start' ? value !== 'stopped' && value !== 'error'
+    button.disabled = (action === 'start' || action === 'startHardware') ? value !== 'stopped' && value !== 'error'
       : action === 'stop' ? value !== 'running' && value !== 'starting'
       : !running;
   }
@@ -137,7 +137,34 @@ function showDiagnostics(snapshot) {
 }
 for (const button of diagnosticButtons) button.addEventListener('click',()=>api.postMessage({type:'diagnostic',code:Number(button.dataset.diagnostic)}));
 diagnosticExport?.addEventListener('click',()=>api.postMessage({type:'exportDiagnostics'}));
+const hardwareStatus = document.getElementById('hardware-status');
+const hardwareObservations = document.getElementById('hardware-observations');
+const hardwareButtons = [...document.querySelectorAll('[data-hardware-key]')];
+const steps = ['Off','Overview','Red','Green','Blue','White','Black','Direction keys','Results'];
+const manualResults = ['Pending','SIM: confirmed','SIM: failed','Skipped / unavailable'];
+function showHardware(snapshot) {
+  if (!hardwareStatus || !hardwareObservations) return;
+  const h = snapshot?.hardware;
+  for (const button of hardwareButtons) {
+    const role = button.dataset.hardwareRole;
+    const active = h && h.step !== 0;
+    const testing = h && h.step >= 2 && h.step <= 7;
+    button.disabled = !h || (role === 'open' ? !h.ready || active :
+      role === 'confirm' ? !(h.step >= 1 && h.step <= 6 || (h.step === 7 && h.keys === 15)) :
+      role === 'cancel' ? !active :
+      role === 'direction' ? h.step !== 7 : !testing);
+  }
+  if (!h) {
+    hardwareStatus.textContent = 'Hardware lab not connected. Rebuild the BSF3 bridge and use Start hardware lab.';
+    hardwareObservations.textContent = 'Battery unavailable; no physical measurements.';
+    return;
+  }
+  hardwareStatus.textContent = 'SIM · '+steps[h.step]+' | RGB: '+manualResults[h.pixels]+' | keys: '+manualResults[h.keyboard]+' | observed: '+['Up','Down','Left','Right'].filter((_,i)=>h.keys & (1<<i)).join(', ');
+  hardwareObservations.textContent = 'microSD: '+((snapshot.faults & 1)?'SIM unavailable':'SIM present')+' | keyboard: '+((snapshot.faults & 2)?'SIM unavailable':'SIM present')+' | LCD: '+((snapshot.faults & 4)?'SIM unavailable':'SIM present')+' | battery: unavailable (not measured)';
+}
+for (const button of hardwareButtons) button.addEventListener('click',()=>send(Number(button.dataset.hardwareKey)));
 window.addEventListener('message', ({data}) => {
+  if (data?.type === 'diagnostics') showHardware(data.snapshot);
   if (data?.type === 'diagnostics') showDiagnostics(data.snapshot);
   if (data?.type === 'appearance') appearance(data.appearance);
   if (data?.type === 'status') state(data.status);
