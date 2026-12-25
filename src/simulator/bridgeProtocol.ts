@@ -117,6 +117,7 @@ export class FrameReader {
     const start = header.length + frameBytes;
     const diagnostics = decodeDiagnostics(
       this.data.subarray(start, start + diagnosticBytes),
+      version === 3,
     );
     return version === 3
       ? {

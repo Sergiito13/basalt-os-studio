@@ -19,3 +19,8 @@ simulation; missing battery measurements are explicitly unavailable.
 Neither simulated colors nor key events certify physical Cardputer
 hardware. No device, serial, flash, host storage or physical diagnostics
 are opened or performed by the laboratory.
+
+BSF2 retains the original event vocabulary; BSF3 also exposes the four
+actual supervisor events (step overrun, cancellation requested,
+finished and failed). The protocol validates the allowed vocabulary
+by frame version.

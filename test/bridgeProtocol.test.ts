@@ -168,3 +168,35 @@ it('accepts explicit BSF3 hardware state and rejects out-of-range fields', () =>
     previewAction({ type: 'startHardware', command: 'x' }),
   ).toBeUndefined();
 });
+
+it('retains the BSF2 event vocabulary but exposes the four real supervisor events through BSF3', () => {
+  const diagnostic = Buffer.alloc(168);
+  diagnostic[3] = 4;
+  for (let i = 0; i < 4; i++) {
+    diagnostic[8 + i * 5] = 31 + i;
+    diagnostic.writeUInt32LE(i, 9 + i * 5);
+  }
+  const old = Buffer.concat([
+    Buffer.from([66, 83, 70, 50, 240, 0, 135, 0]),
+    Buffer.alloc(frameBytes),
+    diagnostic,
+  ]);
+  const modern = Buffer.concat([
+    Buffer.from([66, 83, 70, 51, 240, 0, 135, 0]),
+    Buffer.alloc(frameBytes),
+    diagnostic,
+    Buffer.alloc(5),
+  ]);
+  expect(() => new FrameReader().push(old)).toThrow('Invalid event');
+  const reader = new FrameReader();
+  expect(reader.push(modern)).toHaveLength(86400);
+  expect(reader.diagnostics?.events).toEqual(
+    [31, 32, 33, 34].map((code, seconds) => ({ code, seconds })),
+  );
+  diagnostic[8] = 35;
+  expect(() =>
+    new FrameReader().push(
+      Buffer.concat([modern.subarray(0, 64808), diagnostic, Buffer.alloc(5)]),
+    ),
+  ).toThrow('Invalid event');
+});
