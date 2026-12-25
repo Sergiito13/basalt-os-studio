@@ -166,6 +166,12 @@
         "icon": "$(gear)"
       },
       {
+        "title": "Cancel firmware build",
+        "command": "basaltStudio.firmware.cancel",
+        "category": "BasaltOS Studio",
+        "icon": "$(debug-stop)"
+      },
+      {
         "title": "Build host targets",
         "command": "basaltStudio.tests.buildHost",
         "category": "BasaltOS Studio",

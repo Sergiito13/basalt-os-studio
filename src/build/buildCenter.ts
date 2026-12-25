@@ -22,6 +22,7 @@ import {
 import { type BuildPlan, planBuild } from './buildPlan';
 import {
   cleanupResult,
+  readDiramMetrics,
   readFirmwareMetrics,
   readTestMetrics,
 } from './buildResults';
@@ -32,6 +33,7 @@ type Run = {
   operation: BuildOperation;
   result?: string;
   execution?: vscode.TaskExecution;
+  cancelled?: boolean;
 };
 
 export class BuildCenter implements vscode.Disposable {
@@ -55,7 +57,7 @@ export class BuildCenter implements vscode.Disposable {
         if (run)
           void this.finish(
             run,
-            exitCode === undefined
+            run.cancelled || exitCode === undefined
               ? 'cancelled'
               : exitCode === 0
                 ? 'passed'
@@ -78,6 +80,9 @@ export class BuildCenter implements vscode.Disposable {
     return [
       vscode.commands.registerCommand(studioIds.buildFirmware, () =>
         this.firmware(),
+      ),
+      vscode.commands.registerCommand(studioIds.cancelFirmware, () =>
+        this.cancelFirmware(),
       ),
       vscode.commands.registerCommand(studioIds.buildHost, () =>
         this.host('hostBuild'),
@@ -104,6 +109,21 @@ export class BuildCenter implements vscode.Disposable {
     if (!folder) return;
     const profile = await this.pickProfile();
     if (isFirmwareProfile(profile)) await this.start(folder, profile);
+  }
+
+  async cancelFirmware(): Promise<void> {
+    if (!vscode.workspace.isTrusted || this.disposed) return;
+    const folder = await selectProject();
+    if (!folder) return;
+    for (const run of this.runs.values()) {
+      if (
+        run.folder.uri.toString() !== folder.uri.toString() ||
+        !isFirmwareProfile(run.operation)
+      )
+        continue;
+      run.cancelled = true;
+      run.execution?.terminate();
+    }
   }
 
   private find(execution: vscode.TaskExecution): Run | undefined {
@@ -142,6 +162,9 @@ export class BuildCenter implements vscode.Disposable {
     return !this.disposed && stillOpen(folder) && !this.previewActive(folder);
   }
 
+  private cancelled(run: Run): boolean {
+    return run.cancelled === true || !this.stillAllowed(run.folder);
+  }
   private async start(
     folder: vscode.WorkspaceFolder,
     operation: BuildOperation,
@@ -162,12 +185,18 @@ export class BuildCenter implements vscode.Disposable {
         process.platform,
         operation,
       );
+
       if (plan.kind !== 'ready') {
-        await this.finish(run, 'unavailable', undefined, plan.reason);
+        await this.finish(
+          run,
+          run.cancelled ? 'cancelled' : 'unavailable',
+          undefined,
+          plan.reason,
+        );
         return;
       }
       if (plan.result) run.result = plan.result;
-      if (!this.stillAllowed(folder)) {
+      if (this.cancelled(run)) {
         await this.finish(run, 'cancelled');
         return;
       }
@@ -204,14 +233,15 @@ export class BuildCenter implements vscode.Disposable {
     const execution = await vscode.tasks.executeTask(task);
     if (!this.runs.has(run.id)) return;
     run.execution = execution;
-    if (!this.stillAllowed(run.folder)) execution.terminate();
+    if (run.cancelled || !this.stillAllowed(run.folder)) execution.terminate();
   }
 
   private async details(run: Run, exitCode: number | undefined) {
-    if (!run.result || exitCode === undefined) return {};
+    if (!run.result || run.cancelled || exitCode === undefined) return {};
     if (isFirmwareProfile(run.operation)) {
       const firmware = await readFirmwareMetrics(run.result);
-      return firmware ? { firmware } : {};
+      const diram = await readDiramMetrics(run.result);
+      return { ...(firmware ? { firmware } : {}), ...(diram ? { diram } : {}) };
     }
     const tests = await readTestMetrics(run.result);
     return tests ? { tests } : {};

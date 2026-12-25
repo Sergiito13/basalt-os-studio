@@ -2,7 +2,11 @@ import { lstat, open, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 
-import type { FirmwareMetrics, TestMetrics } from '../core/buildTypes';
+import type {
+  DiramMetrics,
+  FirmwareMetrics,
+  TestMetrics,
+} from '../core/buildTypes';
 
 function validNumbers(values: readonly number[]): boolean {
   return values.every(Number.isSafeInteger);
@@ -35,6 +39,34 @@ export function parseFirmwareMetrics(
   )
     return undefined;
   return { image, capacity, remaining, minimum };
+}
+
+/** ESP-IDF size table DIRAM linked bytes, not runtime free heap. */
+export function parseDiramMetrics(text: string): DiramMetrics | undefined {
+  const match =
+    /^[│|]\s*DIRAM\s*[│|]\s*(\d+)\s*[│|]\s*(\d+(?:\.\d+)?)\s*[│|]\s*(\d+)\s*[│|]\s*(\d+)\s*[│|]$/.exec(
+      text.trim(),
+    );
+  if (!match) return undefined;
+  const used = Number(match[1]),
+    percent = Number(match[2]),
+    remaining = Number(match[3]),
+    capacity = Number(match[4]);
+  if (
+    !validNumbers([used, remaining, capacity]) ||
+    capacity <= 0 ||
+    capacity - used !== remaining ||
+    Math.abs((100 * used) / capacity - percent) > 0.011
+  )
+    return undefined;
+  return { used, remaining, capacity };
+}
+
+export async function readDiramMetrics(
+  folder: string,
+): Promise<DiramMetrics | undefined> {
+  const text = await readPrefix(folder, 'diram.txt', 256, true);
+  return text === undefined ? undefined : parseDiramMetrics(text);
 }
 
 /** Only the first JUnit testsuite opening tag; never parse external XML entities. */
