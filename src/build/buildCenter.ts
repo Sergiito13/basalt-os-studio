@@ -26,6 +26,7 @@ import {
   readFirmwareMetrics,
   readTestMetrics,
 } from './buildResults';
+import { FirmwareHistory } from './firmwareHistory';
 
 type Run = {
   id: string;
@@ -50,6 +51,7 @@ export class BuildCenter implements vscode.Disposable {
       vscode.window.showQuickPick([...firmwareProfiles], {
         placeHolder: 'Choose offline Cardputer ADV build profile',
       }),
+    private readonly history = new FirmwareHistory(),
   ) {
     this.listeners = [
       vscode.tasks.onDidEndTaskProcess(({ execution, exitCode }) => {
@@ -83,6 +85,9 @@ export class BuildCenter implements vscode.Disposable {
       ),
       vscode.commands.registerCommand(studioIds.cancelFirmware, () =>
         this.cancelFirmware(),
+      ),
+      vscode.commands.registerCommand(studioIds.clearFirmwareHistory, () =>
+        this.clearHistory(),
       ),
       vscode.commands.registerCommand(studioIds.buildHost, () =>
         this.host('hostBuild'),
@@ -126,6 +131,20 @@ export class BuildCenter implements vscode.Disposable {
     }
   }
 
+  async clearHistory(): Promise<void> {
+    if (!vscode.workspace.isTrusted || this.disposed) return;
+    const folder = await selectProject();
+    if (!folder) return;
+    const choice = await vscode.window.showWarningMessage(
+      'Clear firmware history for ' + folder.name + '?',
+      { modal: true },
+      { title: 'Clear' },
+    );
+    if (choice?.title !== 'Clear' || !stillOpen(folder)) return;
+    this.history.clear(folder.uri.toString());
+    this.refresh();
+  }
+
   private find(execution: vscode.TaskExecution): Run | undefined {
     const definition = execution.task.definition;
     if (definition.type !== buildTaskType || typeof definition.run !== 'string')
@@ -148,13 +167,15 @@ export class BuildCenter implements vscode.Disposable {
   ): void {
     if (this.disposed || !stillOpen(run.folder)) return;
     const project = run.folder.uri.toString();
-    this.results.set(project + ':' + run.operation, {
+    const record: BuildRecord = {
       project,
       name: run.folder.name,
       operation: run.operation,
       status,
       ...details,
-    });
+    };
+    this.results.set(project + ':' + run.operation, record);
+    if (status !== 'running') this.history.add(record);
     this.refresh();
   }
 

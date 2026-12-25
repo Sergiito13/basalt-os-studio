@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import type { BuildRecord } from '../core/buildTypes';
 import { studioIds } from '../core/studioIds';
 import type { ProjectStatus } from '../workspace/projectDetection';
-import { buildTreeItems } from './buildTreeItems';
+import { buildTreeItems, type NamedHistory } from './buildTreeItems';
 
 const descriptions: Record<ProjectStatus, string> = {
   recognized: 'BasaltOS project',
@@ -45,6 +45,7 @@ export class ProjectTree
     private readonly detect: (root: string) => Promise<ProjectStatus>,
     private readonly buildRecords: () => readonly BuildRecord[] = () => [],
     private readonly deviceStatus: () => string = () => 'Disconnected',
+    private readonly history: () => readonly NamedHistory[] = () => [],
   ) {}
 
   refresh(): void {
@@ -85,7 +86,7 @@ export class ProjectTree
           entry('Open native simulator', 'play', studioIds.launchSimulator),
         ];
       case 'studio-firmware':
-        return buildTreeItems(this.buildRecords());
+        return buildTreeItems(this.buildRecords(), this.history());
       case 'studio-device':
         return [
           entry('USB serial: ' + this.deviceStatus(), 'info'),

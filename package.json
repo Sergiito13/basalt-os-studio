@@ -172,6 +172,12 @@
         "icon": "$(debug-stop)"
       },
       {
+        "title": "Clear firmware history",
+        "command": "basaltStudio.firmware.clearHistory",
+        "category": "BasaltOS Studio",
+        "icon": "$(trash)"
+      },
+      {
         "title": "Build host targets",
         "command": "basaltStudio.tests.buildHost",
         "category": "BasaltOS Studio",

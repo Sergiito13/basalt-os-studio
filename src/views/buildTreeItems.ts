@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import { compareHistory, type HistoryEntry } from '../build/firmwareHistory';
 import {
   type BuildRecord,
   isFirmwareProfile,
@@ -111,12 +112,86 @@ function measurementRows(record: BuildRecord): vscode.TreeItem[] {
   return rows;
 }
 
+export interface NamedHistory {
+  name: string;
+  profile: string;
+  entries: readonly HistoryEntry[];
+}
+function summary(entry: HistoryEntry): string {
+  const flash = entry.firmware
+    ? 'Flash ' +
+      entry.firmware.image +
+      ' / ' +
+      entry.firmware.capacity +
+      ' B, free ' +
+      entry.firmware.remaining +
+      ' B'
+    : 'Flash unavailable/invalid';
+  const diram = entry.diram
+    ? 'DIRAM ' +
+      entry.diram.used +
+      ' / ' +
+      entry.diram.capacity +
+      ' B, free ' +
+      entry.diram.remaining +
+      ' B'
+    : 'DIRAM unavailable/invalid';
+  return flash + ' · ' + diram;
+}
+function comparisonRows(entries: readonly HistoryEntry[]): vscode.TreeItem[] {
+  const change = compareHistory(entries);
+  if (!change) return [item('No comparable successful builds', 'info')];
+  const signed = (n: number) => (n > 0 ? '+' + n : String(n));
+  const flash = change.flash
+    ? 'Flash Δ used ' +
+      signed(change.flash.image) +
+      ' B, free ' +
+      signed(change.flash.remaining) +
+      ' B'
+    : 'Flash capacity changed; no delta';
+  const diram = change.diram
+    ? 'DIRAM Δ used ' +
+      signed(change.diram.used) +
+      ' B, free ' +
+      signed(change.diram.remaining) +
+      ' B'
+    : 'DIRAM unavailable or capacity changed; no delta';
+  return [
+    item(flash, 'dashboard'),
+    item(diram, 'dashboard'),
+    item(
+      'Compared ' +
+        new Date(change.newest.time).toISOString() +
+        ' vs ' +
+        new Date(change.previous.time).toISOString(),
+      'info',
+    ),
+  ];
+}
+function historyRows(groups: readonly NamedHistory[]): vscode.TreeItem[] {
+  return groups
+    .filter((group) => group.entries.length > 0)
+    .flatMap((group) => [
+      item(group.name + ' · ' + group.profile + ' history', 'history'),
+      ...group.entries.map((entry) =>
+        item(
+          new Date(entry.time).toISOString() + ' · ' + entry.status,
+          'history',
+          undefined,
+          summary(entry),
+        ),
+      ),
+      ...comparisonRows(group.entries),
+    ]);
+}
 export function buildTreeItems(
   records: readonly BuildRecord[],
+  history: readonly NamedHistory[] = [],
 ): vscode.TreeItem[] {
   const actions = [
     item('Configure/build ADV firmware', 'gear', studioIds.buildFirmware),
     item('Cancel firmware build', 'debug-stop', studioIds.cancelFirmware),
+    item('Clear firmware history', 'trash', studioIds.clearFirmwareHistory),
     item('Build host targets', 'tools', studioIds.buildHost),
     item('Run host tests', 'beaker', studioIds.runHostTests),
   ];
@@ -125,5 +200,6 @@ export function buildTreeItems(
     ...(records.length
       ? records.flatMap(resultItems)
       : [item('No build or test run yet', 'info')]),
+    ...historyRows(history),
   ];
 }
