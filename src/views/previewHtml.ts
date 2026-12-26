@@ -324,6 +324,16 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 </div>
 <p>Use OK twice to eject. Cleanup pending is not safe to remove; restore cleanup and retry. Reinsertion after intentional ejection stays unmounted until explicit reconnect. Invalid metadata appears as N/D. Read failures exercise actual local file reads, not physical hardware. Restart restores the isolated demo.</p>
 </details>
+<details class="zoom-panel" id="recovery-lab">
+<summary>Recovery laboratory (BSST-016)</summary>
+<p>Isolated RAM-only scenarios. Stop the current session first. Every scenario starts locked; use the public simulator key <code>studio</code>.</p>
+<div aria-label="Recovery scenarios">
+<button type="button" data-action="startRecoveryInterrupted">Interrupted boot (watchdog)</button>
+<button type="button" data-action="startRecoveryCorrupt">Corrupted settings (CRC)</button>
+<button type="button" data-action="startRecoveryStable">Watchdog after stable boot</button>
+</div>
+<p>After the boot trace, try an invalid key first. Unlock with the demo key. On interrupted boot, Fn+1 restores previous preferences without writing. On corrupt settings, Fn+2 then OK requests a reset of the synthetic record only. On stable boot, normal unlock must open the menu. OK opens diagnostics in recovery; Esc returns. The live LCD and event journal are the observed results. Restart repeats the selected scenario; no real NVS, files, PINs or hardware are accessed.</p>
+</details>
 </main>
 <script nonce="${nonce}">${previewScript}</script>
 ${resources ? `<script nonce="${nonce}" src="${resources.script}"></script>` : ''}
