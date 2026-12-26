@@ -88,7 +88,22 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     energyDwell = { textContent: '' },
     energyTimeline = { textContent: '' },
     wakeMs = { textContent: '' };
-  const controls = [start, stop, restart, hardwareStart, energyStart],
+  const storageStart = button({ action: 'startStorage' });
+  const storageCapacity = button({ storage: '150' }),
+    storageRemove = button({ storage: '151' }),
+    storageInsert = button({ storage: '152' }),
+    storageOK = button({ storageKey: '13' });
+  const storageStatus = { textContent: '' },
+    storageTotal = { textContent: '' },
+    storageUsed = { textContent: '' };
+  const controls = [
+      start,
+      stop,
+      restart,
+      hardwareStart,
+      energyStart,
+      storageStart,
+    ],
     keys = [shift, fn, letter, down, one];
   const elements = new Map<string, unknown>([
     ['lcd', canvas],
@@ -104,6 +119,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['hardware-status', hardwareStatus],
     ['hardware-observations', hardwareObservations],
     ['energy-status', energyStatus],
+    ['storage-status', storageStatus],
+    ['storage-total', storageTotal],
+    ['storage-used', storageUsed],
     ['energy-battery', energyBattery],
     ['energy-dwell', energyDwell],
     ['energy-timeline', energyTimeline],
@@ -130,7 +148,11 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
                 ? hardware
                 : selector === '[data-energy]'
                   ? [energyAdvance, energyOff, energyWake, battery]
-                  : [],
+                  : selector === '[data-storage]'
+                    ? [storageCapacity, storageRemove, storageInsert]
+                    : selector === '[data-storage-key]'
+                      ? [storageOK]
+                      : [],
     },
     window: {
       addEventListener: (type: string, handler: (event: unknown) => void) =>
@@ -143,6 +165,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   expect(stop.disabled).toBe(true);
   expect(hardwareStart.disabled).toBe(false);
   expect(energyStart.disabled).toBe(false);
+  expect(storageStart.disabled).toBe(false);
+  trigger(storageStart, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'startStorage' });
   trigger(energyStart, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'startEnergy' });
   trigger(hardwareStart, 'click');
@@ -292,6 +317,56 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   emit({ type: 'diagnostics' });
   expect(energyBattery.textContent).toBe('N/D');
   expect(energyTimeline.textContent).toBe('');
+  const storage = {
+    state: 1,
+    managerState: 1,
+    result: 0,
+    present: true,
+    readFault: false,
+    metadataFault: false,
+    cleanupFault: false,
+    active: true,
+    confirming: false,
+    allowed: true,
+    total: 64 * 1024 ** 3,
+    free: 64 * 1024 ** 3 - 123,
+  };
+  emit({
+    type: 'diagnostics',
+    snapshot: { ...snapshot, bootStep: 0, storage },
+  });
+  expect(storageStatus.textContent).toContain('native storage manager');
+  expect(storageTotal.textContent).toContain('64.00 GiB');
+  expect(storageUsed.textContent).toBe('123 B');
+  expect(storageRemove.disabled).toBe(false);
+  expect(storageInsert.disabled).toBe(true);
+  expect(storageOK.disabled).toBe(false);
+  expect(fault.disabled).toBe(true);
+  trigger(storageCapacity, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'storage', code: 150 });
+  trigger(storageOK, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 13 });
+  emit({
+    type: 'diagnostics',
+    snapshot: {
+      ...snapshot,
+      bootStep: 0,
+      storage: {
+        ...storage,
+        state: 4,
+        managerState: 4,
+        result: 8,
+        cleanupFault: true,
+        total: null,
+        free: null,
+      },
+    },
+  });
+  expect(storageStatus.textContent).toContain('do not remove');
+  expect(storageTotal.textContent).toBe('N/D');
+  emit({ type: 'diagnostics' });
+  expect(storageRemove.disabled).toBe(true);
+  expect(storageOK.disabled).toBe(true);
   const bytes = Buffer.alloc(64800);
   bytes.writeUInt16LE(0xf800, 0);
   bytes.writeUInt16LE(0x07e0, 2);

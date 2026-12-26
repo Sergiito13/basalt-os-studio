@@ -14,11 +14,18 @@ import {
   type EnergyCommand,
   isEnergyCommand,
 } from './energy';
+import {
+  decodeStorage,
+  isStorageCommand,
+  storageBytes,
+  type StorageCommand,
+} from './storage';
 export const frameBytes = 240 * 135 * 2;
 const header = Buffer.from([66, 83, 70, 49, 240, 0, 135, 0]);
 const header2 = Buffer.from([66, 83, 70, 50, 240, 0, 135, 0]);
 const header3 = Buffer.from([66, 83, 70, 51, 240, 0, 135, 0]);
 const header4 = Buffer.from([66, 83, 70, 52, 240, 0, 135, 0]);
+const header5 = Buffer.from([66, 83, 70, 53, 240, 0, 135, 0]);
 export type PreviewAction =
   | {
       type:
@@ -26,6 +33,7 @@ export type PreviewAction =
         | 'start'
         | 'startHardware'
         | 'startEnergy'
+        | 'startStorage'
         | 'stop'
         | 'restart'
         | 'exportDiagnostics';
@@ -33,6 +41,7 @@ export type PreviewAction =
   | { type: 'key'; code: number }
   | { type: 'diagnostic'; code: DiagnosticCommand }
   | { type: 'energy'; code: EnergyCommand }
+  | { type: 'storage'; code: StorageCommand }
   | { type: 'appearance'; appearance: Appearance };
 
 export function isKey(code: unknown): code is number {
@@ -52,6 +61,7 @@ function control(
   | 'start'
   | 'startHardware'
   | 'startEnergy'
+  | 'startStorage'
   | 'stop'
   | 'restart'
   | 'exportDiagnostics' {
@@ -60,6 +70,7 @@ function control(
     type === 'start' ||
     type === 'startHardware' ||
     type === 'startEnergy' ||
+    type === 'startStorage' ||
     type === 'stop' ||
     type === 'restart' ||
     type === 'exportDiagnostics'
@@ -74,17 +85,33 @@ function appearanceAction(value: object): PreviewAction | undefined {
     : undefined;
 }
 
+type CodedType = 'key' | 'diagnostic' | 'energy' | 'storage';
+function codedType(type: unknown): type is CodedType {
+  return (
+    type === 'key' ||
+    type === 'diagnostic' ||
+    type === 'energy' ||
+    type === 'storage'
+  );
+}
+function codedValue(type: CodedType, code: unknown): PreviewAction | undefined {
+  switch (type) {
+    case 'key':
+      return isKey(code) ? { type, code } : undefined;
+    case 'diagnostic':
+      return isDiagnosticCommand(code) ? { type, code } : undefined;
+    case 'energy':
+      return isEnergyCommand(code) ? { type, code } : undefined;
+    case 'storage':
+      return isStorageCommand(code) ? { type, code } : undefined;
+  }
+}
 function codedAction(
   value: object,
-  type: 'key' | 'diagnostic' | 'energy',
+  type: CodedType,
 ): PreviewAction | undefined {
   if (Object.keys(value).length !== 2 || !('code' in value)) return undefined;
-  if (type === 'key' && isKey(value.code)) return { type, code: value.code };
-  if (type === 'diagnostic' && isDiagnosticCommand(value.code))
-    return { type, code: value.code };
-  if (type === 'energy' && isEnergyCommand(value.code))
-    return { type, code: value.code };
-  return undefined;
+  return codedValue(type, value.code);
 }
 export function previewAction(value: unknown): PreviewAction | undefined {
   if (!value || typeof value !== 'object' || !('type' in value))
@@ -92,22 +119,15 @@ export function previewAction(value: unknown): PreviewAction | undefined {
   if (control(value.type))
     return Object.keys(value).length === 1 ? { type: value.type } : undefined;
   if (value.type === 'appearance') return appearanceAction(value);
-  if (
-    value.type === 'key' ||
-    value.type === 'diagnostic' ||
-    value.type === 'energy'
-  )
-    return codedAction(value, value.type);
-  return undefined;
+  return codedType(value.type) ? codedAction(value, value.type) : undefined;
 }
-
 /** Fixed-size, backwards-compatible accumulator. Multiple/oversized frames are protocol failures. */
 export class FrameReader {
   private readonly data = Buffer.alloc(
     header.length +
       frameBytes +
       diagnosticBytes +
-      Math.max(hardwareBytes, energyBytes),
+      Math.max(hardwareBytes, energyBytes, storageBytes),
   );
   private used = 0;
   private version: number | undefined;
@@ -122,7 +142,9 @@ export class FrameReader {
           ? 3
           : prefix.equals(header4)
             ? 4
-            : 0;
+            : prefix.equals(header5)
+              ? 5
+              : 0;
     if (!version || (this.version !== undefined && this.version !== version))
       throw new Error('Unsupported simulator frame');
     this.version = version;
@@ -138,6 +160,13 @@ export class FrameReader {
       this.data.subarray(start, start + diagnosticBytes),
       version >= 3,
     );
+    if (version === 5)
+      return {
+        ...diagnostics,
+        storage: decodeStorage(
+          this.data.subarray(start + diagnosticBytes, length),
+        ),
+      };
     if (version === 4)
       return {
         ...diagnostics,
@@ -165,7 +194,13 @@ export class FrameReader {
       header.length +
       frameBytes +
       (version >= 2 ? diagnosticBytes : 0) +
-      (version === 3 ? hardwareBytes : version === 4 ? energyBytes : 0);
+      (version === 3
+        ? hardwareBytes
+        : version === 4
+          ? energyBytes
+          : version === 5
+            ? storageBytes
+            : 0);
     if (this.used > length) throw new Error('Oversized simulator frame');
     if (this.used !== length) return undefined;
     this.diagnostics = this.decodeMetadata(version, length);

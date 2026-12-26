@@ -1,6 +1,7 @@
 import { appearances } from '../core/appearance';
 import { eventNames } from '../simulator/diagnostics';
 import { energyStates } from '../simulator/energy';
+import { storageResults, storageStates } from '../simulator/storage';
 
 export const previewScript = `// The webview is entirely local. No DOM HTML sinks or external resources.
 const api = acquireVsCodeApi();
@@ -52,7 +53,7 @@ function state(value) {
   status.textContent = labels[value] || 'Unknown state';
   for (const button of controls) {
     const action = button.dataset.action;
-    button.disabled = (action === 'start' || action === 'startHardware' || action === 'startEnergy') ? value !== 'stopped' && value !== 'error'
+    button.disabled = (action === 'start' || action === 'startHardware' || action === 'startEnergy' || action === 'startStorage') ? value !== 'stopped' && value !== 'error'
       : action === 'stop' ? value !== 'running' && value !== 'starting'
       : !running;
   }
@@ -120,7 +121,7 @@ const diagnosticNames = ${JSON.stringify(eventNames)};
 function showDiagnostics(snapshot) {
   if (!diagnosticStatus || !diagnosticEvents || !diagnosticExport) return;
   const available = !!snapshot;
-  for (const button of diagnosticButtons) button.disabled = !available || snapshot.bootStep !== 0 || !!snapshot.energy;
+  for (const button of diagnosticButtons) button.disabled = !available || snapshot.bootStep !== 0 || !!snapshot.energy || !!snapshot.storage;
   diagnosticExport.disabled = !available;
   if (!available) {
     diagnosticStatus.textContent = 'Diagnostics unavailable; rebuild the host bridge for BSF2 support.';
@@ -189,8 +190,44 @@ function showEnergy(snapshot, timeline) {
   text('energy-timeline', e && Array.isArray(timeline) ? timeline.map(entry=>'['+entry.elapsedMs+' ms] '+energyNames[entry.state]+' | '+entry.brightness+'% LCD | battery '+(entry.battery==null?'N/D':entry.battery+'% SIM')+(entry.low?' | LOW':'')+(entry.checkpointFailed?' | CHECKPOINT FAILED':'')).join('\\n') : '');
 }
 for (const button of energyButtons) button.addEventListener('click',()=>api.postMessage({type:'energy',code:Number(button.dataset.energy)}));
+const storageButtons = [...document.querySelectorAll('[data-storage]')];
+const storageKeys = [...document.querySelectorAll('[data-storage-key]')];
+const storageNames = ${JSON.stringify(storageStates)};
+const storageResults = ${JSON.stringify(storageResults)};
+function spaceLabel(value) {
+  if (value == null) return 'N/D';
+  const exact = value.toLocaleString('en-US')+' B';
+  return value >= 1073741824 ? (value/1073741824).toFixed(2)+' GiB ('+exact+')' : exact;
+}
+function storageFields(s) {
+  text('storage-provider', s ? 'SIM: '+storageNames[s.state] : 'N/D');
+  text('storage-present', s ? (s.present?'SIM present':'SIM missing') : 'N/D');
+  text('storage-manager', s?.active ? 'SIM: '+storageNames[s.managerState]+(s.confirming?' | Confirm eject':'')+(!s.allowed?' | Controls blocked':'') : 'N/D');
+  text('storage-total', spaceLabel(s?.total));
+  text('storage-free', spaceLabel(s?.free));
+  text('storage-used', spaceLabel(s?.total == null || s.free == null ? null : s.total-s.free));
+  text('storage-result', s?.active ? storageResults[s.result] : 'N/D');
+  text('storage-faults', s ? [s.readFault?'Read':null,s.metadataFault?'Metadata':null,s.cleanupFault?'Cleanup':null].filter(Boolean).join(', ') || 'None' : 'N/D');
+}
+function showStorage(snapshot) {
+  const s = snapshot?.bootStep === 0 ? snapshot.storage : undefined;
+  for (const button of storageButtons) {
+    const code = Number(button.dataset.storage);
+    button.disabled = !s || (code===151 && !s.present) || (code===152 && s.present) ||
+      (code===153 && s.readFault) || (code===154 && !s.readFault) ||
+      (code===155 && s.metadataFault) || (code===156 && !s.metadataFault) ||
+      (code===157 && s.cleanupFault) || (code===158 && !s.cleanupFault);
+  }
+  for (const button of storageKeys) button.disabled = !s?.active || (Number(button.dataset.storageKey)===13 && !s.allowed);
+  text('storage-status', s ? (s.state===4 ? 'SIM: cleanup pending — do not remove' : s.state===3 ? 'SIM: ejected — simulated safe removal' : s.active ? 'SIM: native storage manager observed' : 'SIM: open Monitor, page 2, Fn+2/F2') : snapshot?.storage ? 'SIM: Booting...' : 'microSD lab not connected. Rebuild the BSF5 bridge.');
+  storageFields(s);
+}
+for (const button of storageButtons) button.addEventListener('click',()=>api.postMessage({type:'storage',code:Number(button.dataset.storage)}));
+for (const button of storageKeys) button.addEventListener('click',()=>send(Number(button.dataset.storageKey)));
+
 window.addEventListener('message', ({data}) => {
   if (data?.type === 'diagnostics') showEnergy(data.snapshot,data.timeline);
+  if (data?.type === 'diagnostics') showStorage(data.snapshot);
   if (data?.type === 'diagnostics') showHardware(data.snapshot);
   if (data?.type === 'diagnostics') showDiagnostics(data.snapshot);
   if (data?.type === 'appearance') appearance(data.appearance);

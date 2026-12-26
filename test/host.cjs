@@ -90,6 +90,73 @@ async function verifyEnergyBridge(BridgeSession, plan) {
   );
 }
 
+async function verifyStorageBridge(BridgeSession, plan) {
+  let latest;
+  const session = new BridgeSession(
+    () => {},
+    (_, diagnostics) => {
+      latest = diagnostics;
+    },
+  );
+  async function waitStorage(predicate) {
+    const deadline = Date.now() + 5000;
+    while (!predicate() && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(predicate(), 'Expected genuine BSF5 storage observation');
+  }
+  try {
+    session.start(plan.command, plan.cwd, 'storage');
+    await waitStorage(
+      () => latest?.bootStep === 0 && latest.storage?.state === 1,
+    );
+    for (const code of [
+      13,
+      ...Array.from('monitor', (c) => c.charCodeAt(0)),
+      13,
+      131,
+      133,
+    ])
+      session.key(code);
+    await waitStorage(() => latest?.storage?.total === 8 * 1024 ** 3);
+    const used = latest.storage.total - latest.storage.free;
+    session.storage(150);
+    await waitStorage(() => latest?.storage?.total === 64 * 1024 ** 3);
+    assert.equal(latest.storage.total - latest.storage.free, used);
+    session.storage(155);
+    await waitStorage(
+      () => latest?.storage?.metadataFault && latest.storage.total === null,
+    );
+    session.storage(156);
+    await waitStorage(() => latest?.storage?.total === 64 * 1024 ** 3);
+    session.storage(157);
+    session.key(13);
+    await waitStorage(() => latest?.storage?.confirming);
+    session.key(13);
+    await waitStorage(
+      () => latest?.storage?.state === 4 && latest.storage.result === 8,
+    );
+    session.storage(158);
+    session.key(13);
+    await waitStorage(() => latest?.storage?.state === 3);
+    session.storage(151);
+    await waitStorage(() => latest?.storage?.present === false);
+    session.storage(152);
+    await waitStorage(
+      () => latest?.storage?.present && latest.storage.state === 3,
+    );
+    session.key(13);
+    await waitStorage(
+      () =>
+        latest?.storage?.state === 1 && latest.storage.total === 64 * 1024 ** 3,
+    );
+  } finally {
+    await session.stop();
+  }
+  console.log(
+    'Genuine BSF5 manager, capacity, metadata failure, pending cleanup and explicit reconnect verified.',
+  );
+}
+
 async function verifyBridgeRoot(bridgeRoot) {
   if (!bridgeRoot) return;
   const { planSimulator } = require('../dist/simulator/desktopSimulator.js');
@@ -142,6 +209,8 @@ async function verifyBridgeRoot(bridgeRoot) {
   console.log('Genuine desktop bridge frame, input and restart verified.');
   if (process.env.BSST_ENERGY_HOST === '1')
     await verifyEnergyBridge(BridgeSession, plan);
+  if (process.env.BSST_STORAGE_HOST === '1')
+    await verifyStorageBridge(BridgeSession, plan);
 }
 
 exports.run = async function () {

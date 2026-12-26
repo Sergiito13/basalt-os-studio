@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- BSST-015 - opt-in microSD laboratory with real native storage-manager observations, simulated capacity and lifecycle faults; no physical media access.
+
 - BSST-014 - opt-in energy laboratory with genuine core idle, wake, synthetic battery and bounded timeline; physical energy measurements remain unavailable.
 
 - BSST-008 - more faithful Cardputer ADV and Classic frontal geometry, physical key legends, press feedback and independent LCD zoom.

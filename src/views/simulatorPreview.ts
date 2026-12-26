@@ -29,6 +29,7 @@ const startModes = {
   start: 'diagnostics',
   startHardware: 'hardware',
   startEnergy: 'energy',
+  startStorage: 'storage',
 } as const;
 
 async function availableFolder(
@@ -303,6 +304,8 @@ export class SimulatorPreview implements vscode.Disposable {
     if (action.type === 'diagnostic') this.inject(session, action.code);
     if (action.type === 'energy' && this.folder && stillOpen(this.folder))
       session.energy(action.code);
+    if (action.type === 'storage' && this.folder && stillOpen(this.folder))
+      session.storage(action.code);
     if (action.type === 'exportDiagnostics') await this.exportDiagnostics();
     if (action.type === 'appearance')
       await this.changeAppearance(action.appearance);
@@ -317,6 +320,7 @@ export class SimulatorPreview implements vscode.Disposable {
       case 'start':
       case 'startHardware':
       case 'startEnergy':
+      case 'startStorage':
         await this.start(undefined, startModes[action.type]);
         break;
       case 'stop':

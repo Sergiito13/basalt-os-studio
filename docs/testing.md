@@ -19,3 +19,5 @@ Optional local end-to-end task smoke: with CMake, Ninja and a C++ compiler on PA
 The 3D scene tests load the actual packaged assembly, exercise renderer lifecycle via a browser-boundary double, reject truncated data, verify passive connector placement and that illustrative interior components remain within CAD bounds and validate reversible motion of the real CAD key vertices and simultaneous held modifiers independently of transient presses. These tests are not a physical or WebGL rendering certification; actual rendering and rotation must be verified in the Extension Development Host. The normal VSIX check includes the model, license and bundled scene.
 
 BSST-014 validates BSF4 frame bounds, commands, opt-in mode, prior modes, observed transitions and SIM/N/D rendering, with optional real BSF4 process smoke when BSST_ENERGY_HOST=1 and BSST_BRIDGE_HOST_ROOT refer to the current companion bridge. See [energy laboratory](energy-lab.md).
+
+BSST-015 tests the BSF5 frame, mode-bound inputs and native observations. Optional VS Code host validation: set BSST_STORAGE_HOST=1 and BSST_BRIDGE_HOST_ROOT to the built BSF5 checkout, then run npm run test:host.

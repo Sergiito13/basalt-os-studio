@@ -253,3 +253,57 @@ it('requires an opt-in BSF4 frame before sending energy controls and refuses leg
     await unexpected.stop();
   }
 });
+
+it('requires explicit BSF5 mode and boot before storage commands, blocks unrelated and hidden commands', async () => {
+  const script = [
+    'let boot=2;',
+    'const send=(code)=>{const meta=Buffer.alloc(168);meta[0]=boot;const sd=Buffer.alloc(20);sd.set([1,1]);process.stdout.write(Buffer.concat([Buffer.from([66,83,70,53,240,0,135,0]),Buffer.alloc(64800,code),meta,sd]))};',
+    "send(0);process.stdin.on('data',d=>{for(const b of d){if(b===1)boot=0;send(b)}});",
+  ].join('');
+  const frames = vi.fn();
+  const runner = vi.fn(launch(script));
+  const session = new BridgeSession(vi.fn(), frames, runner);
+  try {
+    session.start('unused', 'unused', 'storage');
+    expect(runner).toHaveBeenCalledWith('unused', 'unused', 'storage');
+    await vi.waitFor(() => expect(session.state).toBe('running'));
+    session.storage(148);
+    await vi.waitFor(() =>
+      expect(frames).toHaveBeenCalledWith(
+        Buffer.alloc(64800, 1).toString('base64'),
+        expect.objectContaining({ bootStep: 0 }),
+      ),
+    );
+    session.diagnostic(135);
+    session.energy(141);
+    session.setVisible(false);
+    session.storage(149);
+    session.setVisible(true);
+    session.storage(150);
+    await vi.waitFor(() =>
+      expect(frames).toHaveBeenCalledWith(
+        Buffer.alloc(64800, 150).toString('base64'),
+        expect.objectContaining({ bootStep: 0 }),
+      ),
+    );
+    for (const code of [148, 149, 135, 141])
+      expect(frames).not.toHaveBeenCalledWith(
+        Buffer.alloc(64800, code).toString('base64'),
+        expect.anything(),
+      );
+  } finally {
+    await session.stop();
+  }
+  for (const [mode, source] of [
+    ['storage', fixture],
+    ['diagnostics', script],
+  ] as const) {
+    const wrong = new BridgeSession(vi.fn(), vi.fn(), launch(source));
+    try {
+      wrong.start('unused', 'unused', mode);
+      await vi.waitFor(() => expect(wrong.state).toBe('error'));
+    } finally {
+      await wrong.stop();
+    }
+  }
+});

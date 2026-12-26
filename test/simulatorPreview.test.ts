@@ -44,6 +44,8 @@ it('renders an ADV canvas, nonce-bound script and controls without outside resou
   expect(html).toContain('RAM-only demo');
   expect(html).toContain('Energy laboratory (SIM)');
   expect(html).toContain('data-action="startEnergy"');
+  expect(html).toContain('data-action="startStorage"');
+  expect(html).toContain('microSD laboratory (SIM)');
   expect(html).toMatch(/temperature: N\/D/);
 });
 

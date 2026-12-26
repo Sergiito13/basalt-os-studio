@@ -1,4 +1,5 @@
 import { type EnergySnapshot } from './energy';
+import { type StorageSnapshot } from './storage';
 
 export const diagnosticBytes = 168;
 export const hardwareBytes = 5;
@@ -69,6 +70,7 @@ export const eventNames = [
 export interface DiagnosticSnapshot {
   readonly hardware?: HardwareCheckSnapshot;
   readonly energy?: EnergySnapshot;
+  readonly storage?: StorageSnapshot;
   readonly bootStep: number;
   readonly faults: number;
   readonly degraded: number;
