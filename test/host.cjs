@@ -201,6 +201,16 @@ async function verifyRecoveryBridge(BridgeSession, plan) {
   );
 }
 
+async function verifyOptionalLabs(BridgeSession, plan) {
+  for (const [flag, verify] of [
+    ['BSST_ENERGY_HOST', verifyEnergyBridge],
+    ['BSST_STORAGE_HOST', verifyStorageBridge],
+    ['BSST_RECOVERY_HOST', verifyRecoveryBridge],
+  ]) {
+    if (process.env[flag] === '1') await verify(BridgeSession, plan);
+  }
+}
+
 async function verifyBridgeRoot(bridgeRoot) {
   if (!bridgeRoot) return;
   const { planSimulator } = require('../dist/simulator/desktopSimulator.js');
@@ -251,12 +261,7 @@ async function verifyBridgeRoot(bridgeRoot) {
     await session.stop();
   }
   console.log('Genuine desktop bridge frame, input and restart verified.');
-  if (process.env.BSST_ENERGY_HOST === '1')
-    await verifyEnergyBridge(BridgeSession, plan);
-  if (process.env.BSST_STORAGE_HOST === '1')
-    await verifyStorageBridge(BridgeSession, plan);
-  if (process.env.BSST_RECOVERY_HOST === '1')
-    await verifyRecoveryBridge(BridgeSession, plan);
+  await verifyOptionalLabs(BridgeSession, plan);
 }
 
 exports.run = async function () {
