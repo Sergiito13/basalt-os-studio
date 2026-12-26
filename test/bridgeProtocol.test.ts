@@ -126,7 +126,7 @@ it('rejects malformed or out-of-range diagnostics before publishing a snapshot',
   expect(previewAction({ type: 'diagnostic', code: '135' })).toBeUndefined();
   expect(previewAction({ type: 'diagnostic', foo: 135 })).toBeUndefined();
   expect(() =>
-    new FrameReader().push(Buffer.alloc(frameBytes + 8 + 174)),
+    new FrameReader().push(Buffer.alloc(frameBytes + 8 + 168 + 41)),
   ).toThrow('Oversized');
 });
 

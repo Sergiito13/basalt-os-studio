@@ -38,6 +38,112 @@ async function assertTaskCompletes(operation) {
   }
 }
 
+async function verifyEnergyBridge(BridgeSession, plan) {
+  let latest;
+  let image;
+  const energy = new BridgeSession(
+    () => {},
+    (frame, diagnostics) => {
+      latest = diagnostics;
+      image = frame;
+    },
+  );
+  async function waitEnergy(predicate) {
+    const limit = Date.now() + 5000;
+    while (!predicate() && Date.now() < limit)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(predicate(), 'Expected genuine BSF4 power observation');
+  }
+  try {
+    energy.start(plan.command, plan.cwd, 'energy');
+    await waitEnergy(
+      () => latest?.bootStep === 0 && latest.energy?.state === 0,
+    );
+    energy.energy(141);
+    await waitEnergy(() => latest?.energy?.state === 1);
+    assert.equal(latest.energy.brightness, 20);
+    energy.energy(141);
+    await waitEnergy(() => latest?.energy?.state === 2);
+    assert.equal(image, Buffer.alloc(64800).toString('base64'));
+    energy.key(131);
+    await waitEnergy(
+      () => latest?.energy?.state === 0 && latest.energy.wakes === 1,
+    );
+    assert.notEqual(latest.energy.lastWakeMs, null);
+    energy.key(131);
+    await waitEnergy(() => latest?.energy?.firstKeyMs != null);
+    energy.energy(145);
+    await waitEnergy(
+      () => latest?.energy?.state === 3 && latest.energy.battery === 5,
+    );
+    energy.energy(146);
+    await waitEnergy(() => latest?.energy?.battery === 30);
+    energy.energy(143);
+    await waitEnergy(
+      () => latest?.energy?.state === 0 && latest.energy.wakes === 2,
+    );
+  } finally {
+    await energy.stop();
+  }
+  console.log(
+    'Genuine BSF4 native LCD, idle/wake, host latency and battery recovery verified.',
+  );
+}
+
+async function verifyBridgeRoot(bridgeRoot) {
+  if (!bridgeRoot) return;
+  const { planSimulator } = require('../dist/simulator/desktopSimulator.js');
+  const { BridgeSession } = require('../dist/simulator/bridgeSession.js');
+  const plan = await planSimulator(
+    bridgeRoot,
+    process.platform,
+    'launchBridge',
+  );
+  assert.equal(plan.kind, 'ready');
+  let frames = [];
+  let latest;
+  const session = new BridgeSession(
+    () => {},
+    (frame, diagnostics) => {
+      frames.push(frame);
+      latest = diagnostics;
+    },
+  );
+  async function waitFrame(count) {
+    const limit = Date.now() + 5000;
+    while (frames.length < count && Date.now() < limit)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(frames.length >= count, 'Expected genuine simulator frame');
+  }
+  try {
+    session.start(plan.command, plan.cwd);
+    await waitFrame(1);
+    assert.equal(frames[0].length, 86400);
+    // The native boot trace intentionally discards keys. Wait for the actual
+    // menu, then verify navigation instead of treating boot animation as input.
+    const deadline = Date.now() + 5000;
+    while (latest?.bootStep !== 0 && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(latest?.bootStep, 0, 'Expected completed boot trace');
+    const before = frames.at(-1);
+    session.key(131);
+    while (frames.at(-1) === before && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(frames.at(-1) !== before, 'Expected real menu navigation');
+    await session.stop();
+    assert.equal(session.active, false);
+    frames = [];
+    session.start(plan.command, plan.cwd);
+    await waitFrame(1);
+    assert.equal(frames[0].length, 86400);
+  } finally {
+    await session.stop();
+  }
+  console.log('Genuine desktop bridge frame, input and restart verified.');
+  if (process.env.BSST_ENERGY_HOST === '1')
+    await verifyEnergyBridge(BridgeSession, plan);
+}
+
 exports.run = async function () {
   const extension = vscode.extensions.getExtension(
     'Sergiito13.basalt-os-studio',
@@ -112,45 +218,7 @@ exports.run = async function () {
       center.dispose();
     }
   }
-  const bridgeRoot = process.env.BSST_BRIDGE_HOST_ROOT;
-  if (bridgeRoot) {
-    const { planSimulator } = require('../dist/simulator/desktopSimulator.js');
-    const { BridgeSession } = require('../dist/simulator/bridgeSession.js');
-    const plan = await planSimulator(
-      bridgeRoot,
-      process.platform,
-      'launchBridge',
-    );
-    assert.equal(plan.kind, 'ready');
-    let frames = [];
-    const session = new BridgeSession(
-      () => {},
-      (frame) => frames.push(frame),
-    );
-    async function waitFrame(count) {
-      const limit = Date.now() + 5000;
-      while (frames.length < count && Date.now() < limit)
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      assert.ok(frames.length >= count, 'Expected genuine simulator frame');
-    }
-    try {
-      session.start(plan.command, plan.cwd);
-      await waitFrame(1);
-      assert.equal(frames[0].length, 86400);
-      session.key(131);
-      await waitFrame(2);
-      assert.notEqual(frames[0], frames[1]);
-      await session.stop();
-      assert.equal(session.active, false);
-      frames = [];
-      session.start(plan.command, plan.cwd);
-      await waitFrame(1);
-      assert.equal(frames[0].length, 86400);
-    } finally {
-      await session.stop();
-    }
-    console.log('Genuine desktop bridge frame, input and restart verified.');
-  }
+  await verifyBridgeRoot(process.env.BSST_BRIDGE_HOST_ROOT);
   const previewTabs = () =>
     vscode.window.tabGroups.all
       .flatMap((group) => group.tabs)

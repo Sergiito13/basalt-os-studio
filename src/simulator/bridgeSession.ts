@@ -6,21 +6,28 @@ import {
   type DiagnosticSnapshot,
   isDiagnosticCommand,
 } from './diagnostics';
+import { type EnergyCommand, isEnergyCommand } from './energy';
 
 export type BridgeStatus =
   'stopped' | 'starting' | 'running' | 'stopping' | 'error';
+export type BridgeMode = 'diagnostics' | 'hardware' | 'energy';
 type Launch = (
   command: string,
   cwd: string,
-  hardware?: boolean,
+  mode?: BridgeMode,
 ) => ChildProcessWithoutNullStreams;
 
 export function spawnBridge(
   command: string,
   cwd: string,
-  hardware = false,
+  mode: BridgeMode = 'diagnostics',
 ): ChildProcessWithoutNullStreams {
-  return spawn(command, [hardware ? '--hardware-check' : '--diagnostics'], {
+  const args = {
+    diagnostics: '--diagnostics',
+    hardware: '--hardware-check',
+    energy: '--energy-lab',
+  } as const;
+  return spawn(command, [args[mode]], {
     cwd,
     shell: false,
     windowsHide: true,
@@ -39,6 +46,7 @@ export class BridgeSession {
   private readonly queue: number[] = [];
   private visible = true;
   private current: BridgeStatus = 'stopped';
+  private mode: BridgeMode = 'diagnostics';
 
   constructor(
     private readonly status: (status: BridgeStatus) => void,
@@ -64,14 +72,13 @@ export class BridgeSession {
     this.status(status);
   }
 
-  start(command: string, cwd: string, hardware = false): void {
+  start(command: string, cwd: string, mode: BridgeMode = 'diagnostics'): void {
     if (this.child) return;
     this.reader = new FrameReader();
+    this.mode = mode;
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = hardware
-        ? this.launch(command, cwd, true)
-        : this.launch(command, cwd);
+      child = this.launch(command, cwd, mode);
     } catch {
       this.change('error');
       return;
@@ -120,7 +127,23 @@ export class BridgeSession {
   diagnostic(code: DiagnosticCommand): void {
     if (
       !isDiagnosticCommand(code) ||
+      this.mode === 'energy' ||
       !this.reader.diagnostics ||
+      this.reader.diagnostics.bootStep ||
+      this.current !== 'running' ||
+      !this.visible ||
+      this.queue.length >= 16
+    )
+      return;
+    this.queue.push(code);
+    this.drain();
+  }
+
+  energy(code: EnergyCommand): void {
+    if (
+      !isEnergyCommand(code) ||
+      this.mode !== 'energy' ||
+      !this.reader.diagnostics?.energy ||
       this.reader.diagnostics.bootStep ||
       this.current !== 'running' ||
       !this.visible ||
@@ -170,6 +193,13 @@ export class BridgeSession {
     try {
       const frame = this.reader.push(data);
       if (frame === undefined) return;
+      if (
+        (this.mode === 'energy') !==
+        Boolean(this.reader.diagnostics?.energy)
+      ) {
+        this.fail();
+        return;
+      }
       clearTimeout(this.deadline);
       this.awaiting = false;
       if (this.current === 'starting') this.change('running');

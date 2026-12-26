@@ -195,6 +195,7 @@ export function previewHtml(
   .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; border-top: 1px solid var(--vscode-panel-border); padding-top: 16px; }
   button { font: inherit; border: 1px solid var(--vscode-button-border, var(--vscode-panel-border)); border-radius: 4px; padding: 8px 12px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
   button:disabled { opacity: .6; cursor: not-allowed; }
+  .energy-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; margin:12px 0; } .energy-grid > div { border:1px solid var(--vscode-panel-border); padding:10px; border-radius:4px; } .energy-grid dt { color:var(--vscode-descriptionForeground); font-size:12px; } .energy-grid dd { margin:6px 0 0; font-weight:600; } #energy-timeline { max-height:220px; overflow:auto; white-space:pre-wrap; }
   .notice { margin: 18px auto 0; max-width: 640px; text-align: center; color: var(--vscode-descriptionForeground); line-height: 1.5; }
   @media (max-width: 460px) { body { padding: 10px; } main { margin-top: 18px; } .module { border-width: 1px; } .display { border-width: 1px; } .key i { border-width: 0; } }
   ${appearanceStyles}
@@ -258,6 +259,34 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 <button type="button" data-hardware-key="131" data-hardware-role="direction" disabled>Down</button>
 </div>
 <p>Results apply only to the host simulation. No battery, pixel, electronic or storage-media certification is claimed.</p>
+</details>
+<details class="zoom-panel" id="energy-lab">
+<summary>Energy laboratory (SIM)</summary>
+<p>Start the isolated BSF4 bridge. Advance to each inactivity deadline without waiting, use the public demo keyboard to test wake, and inject synthetic battery readings. No physical device or host power control.</p>
+<button type="button" data-action="startEnergy">Start energy lab</button>
+<p id="energy-status" role="status">Energy lab not connected. Rebuild the BSF4 bridge.</p>
+<dl class="energy-grid" aria-label="Power policy observations">
+<div><dt>Logical display brightness</dt><dd id="energy-brightness">N/D</dd></div>
+<div><dt>Synthetic battery</dt><dd id="energy-battery">N/D</dd></div>
+<div><dt>Periodic LCD updates allowed</dt><dd id="energy-transfer">N/D</dd></div>
+<div><dt>Next inactivity deadline (SIM)</dt><dd id="energy-deadline">N/D</dd></div>
+<div><dt>Wake count</dt><dd id="energy-wakes">N/D</dd></div>
+<div><dt>Host wake-to-render</dt><dd id="energy-wake-ms">N/D</dd></div>
+<div><dt>Host first-key dispatch processing</dt><dd id="energy-key-ms">N/D</dd></div>
+</dl>
+<div aria-label="Energy simulation controls">
+<button type="button" data-energy="141" disabled>Advance to next idle deadline</button>
+<button type="button" data-energy="142" disabled>Logical off</button>
+<button type="button" data-energy="143" disabled>Wake</button>
+<button type="button" data-energy="144" disabled>Battery 15% (low)</button>
+<button type="button" data-energy="145" disabled>Battery 5% (critical)</button>
+<button type="button" data-energy="146" disabled>Battery 30% (recover)</button>
+<button type="button" data-energy="147" disabled>Missing battery reading</button>
+</div>
+<p>Default core profile: 30 s / 120 s total inactivity, idle brightness 20%. First key from long idle/off wakes without navigating. At critical battery, recovery needs a valid sample above 5%, then wake; N/D does not clear critical state.</p>
+<h3>Accumulated state dwell (SIM clock)</h3><pre id="energy-dwell">N/D</pre>
+<h3>Observed transition timeline (last 32)</h3><pre id="energy-timeline" aria-label="Observed energy timeline"></pre>
+<p>Physical wake latency, current, consumption (mWh), battery health and temperature: N/D. Host timings exclude the pipe and webview paint. Dwell includes simulated time advances; no estimate of real energy use. Off uses a RAM-only checkpoint. Restart clears this lab.</p>
 </details>
 </main>
 <script nonce="${nonce}">${previewScript}</script>

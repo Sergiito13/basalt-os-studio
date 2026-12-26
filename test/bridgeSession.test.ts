@@ -194,3 +194,62 @@ it('allows typed BSF2 fault requests only when ready and visible, and bounds que
     await session.stop();
   }
 });
+
+it('requires an opt-in BSF4 frame before sending energy controls and refuses legacy diagnostics in energy mode', async () => {
+  const script = [
+    'let boot=2;',
+    'const send=(code)=>{const meta=Buffer.alloc(168);meta[0]=boot;const energy=Buffer.alloc(40);energy.set([0,100,255,2]);process.stdout.write(Buffer.concat([Buffer.from([66,83,70,52,240,0,135,0]),Buffer.alloc(64800,code),meta,energy]))};',
+    "send(0);process.stdin.on('data',d=>{for(const b of d){if(b===1)boot=0;send(b)}});",
+  ].join('');
+  const frames = vi.fn();
+  const runner = vi.fn(launch(script));
+  const session = new BridgeSession(vi.fn(), frames, runner);
+  try {
+    session.start('unused', 'unused', 'energy');
+    expect(runner).toHaveBeenCalledWith('unused', 'unused', 'energy');
+    await vi.waitFor(() => expect(session.state).toBe('running'));
+    session.energy(141);
+    await vi.waitFor(() =>
+      expect(frames).toHaveBeenCalledWith(
+        Buffer.alloc(64800, 1).toString('base64'),
+        expect.objectContaining({ bootStep: 0 }),
+      ),
+    );
+    expect(frames).not.toHaveBeenCalledWith(
+      Buffer.alloc(64800, 141).toString('base64'),
+      expect.anything(),
+    );
+    session.diagnostic(135);
+    session.setVisible(false);
+    session.energy(142);
+    session.setVisible(true);
+    session.energy(141);
+    await vi.waitFor(() =>
+      expect(frames).toHaveBeenCalledWith(
+        Buffer.alloc(64800, 141).toString('base64'),
+        expect.objectContaining({ bootStep: 0 }),
+      ),
+    );
+    for (const code of [135, 142])
+      expect(frames).not.toHaveBeenCalledWith(
+        Buffer.alloc(64800, code).toString('base64'),
+        expect.anything(),
+      );
+  } finally {
+    await session.stop();
+  }
+  const old = new BridgeSession(vi.fn(), vi.fn(), launch(fixture));
+  try {
+    old.start('unused', 'unused', 'energy');
+    await vi.waitFor(() => expect(old.state).toBe('error'));
+  } finally {
+    await old.stop();
+  }
+  const unexpected = new BridgeSession(vi.fn(), vi.fn(), launch(script));
+  try {
+    unexpected.start('unused', 'unused');
+    await vi.waitFor(() => expect(unexpected.state).toBe('error'));
+  } finally {
+    await unexpected.stop();
+  }
+});

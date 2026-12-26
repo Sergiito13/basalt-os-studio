@@ -1,5 +1,6 @@
 import { appearances } from '../core/appearance';
 import { eventNames } from '../simulator/diagnostics';
+import { energyStates } from '../simulator/energy';
 
 export const previewScript = `// The webview is entirely local. No DOM HTML sinks or external resources.
 const api = acquireVsCodeApi();
@@ -51,7 +52,7 @@ function state(value) {
   status.textContent = labels[value] || 'Unknown state';
   for (const button of controls) {
     const action = button.dataset.action;
-    button.disabled = (action === 'start' || action === 'startHardware') ? value !== 'stopped' && value !== 'error'
+    button.disabled = (action === 'start' || action === 'startHardware' || action === 'startEnergy') ? value !== 'stopped' && value !== 'error'
       : action === 'stop' ? value !== 'running' && value !== 'starting'
       : !running;
   }
@@ -119,7 +120,7 @@ const diagnosticNames = ${JSON.stringify(eventNames)};
 function showDiagnostics(snapshot) {
   if (!diagnosticStatus || !diagnosticEvents || !diagnosticExport) return;
   const available = !!snapshot;
-  for (const button of diagnosticButtons) button.disabled = !available || snapshot.bootStep !== 0;
+  for (const button of diagnosticButtons) button.disabled = !available || snapshot.bootStep !== 0 || !!snapshot.energy;
   diagnosticExport.disabled = !available;
   if (!available) {
     diagnosticStatus.textContent = 'Diagnostics unavailable; rebuild the host bridge for BSF2 support.';
@@ -163,7 +164,33 @@ function showHardware(snapshot) {
   hardwareObservations.textContent = 'microSD: '+((snapshot.faults & 1)?'SIM unavailable':'SIM present')+' | keyboard: '+((snapshot.faults & 2)?'SIM unavailable':'SIM present')+' | LCD: '+((snapshot.faults & 4)?'SIM unavailable':'SIM present')+' | battery: unavailable (not measured)';
 }
 for (const button of hardwareButtons) button.addEventListener('click',()=>send(Number(button.dataset.hardwareKey)));
+const energyButtons = [...document.querySelectorAll('[data-energy]')];
+const energyNames = ${JSON.stringify(energyStates)};
+function text(id, value) { const element = document.getElementById(id); if (element && element.textContent !== value) element.textContent = value; }
+function energyFields(e) {
+  const number = (value, unit='') => value == null ? 'N/D' : value + unit;
+  text('energy-brightness', number(e?.brightness,'%'));
+  text('energy-battery', e?.battery == null ? 'N/D' : 'SIM: '+ e.battery +'%');
+  text('energy-transfer', e ? (e.transfers?'Yes (SIM)':'No (SIM)') : 'N/D');
+  text('energy-deadline', number(e?.deadlineMs,' ms'));
+  text('energy-wakes', number(e?.wakes));
+  text('energy-wake-ms', number(e?.lastWakeMs,' ms'));
+  text('energy-key-ms', number(e?.firstKeyMs,' ms'));
+  text('energy-dwell', e ? e.dwellMs.map((ms,i)=>energyNames[i]+': '+ms+' ms').join('\\n') : 'N/D');
+}
+function showEnergy(snapshot, timeline) {
+  const e = snapshot?.bootStep === 0 ? snapshot.energy : undefined;
+  for (const button of energyButtons) {
+    const code = Number(button.dataset.energy);
+    button.disabled = !e || (code===141 && e.deadlineMs==null) || (code===142 && e.state===3) || (code===143 && e.state===0);
+  }
+  text('energy-status', e ? 'SIM: '+energyNames[e.state]+(e.low?' | Low battery':'')+(e.checkpointFailed?' | Checkpoint failed':'') : snapshot?.energy ? 'SIM: Booting...' : 'Energy lab not connected. Rebuild the BSF4 bridge.');
+  energyFields(e);
+  text('energy-timeline', e && Array.isArray(timeline) ? timeline.map(entry=>'['+entry.elapsedMs+' ms] '+energyNames[entry.state]+' | '+entry.brightness+'% LCD | battery '+(entry.battery==null?'N/D':entry.battery+'% SIM')+(entry.low?' | LOW':'')+(entry.checkpointFailed?' | CHECKPOINT FAILED':'')).join('\\n') : '');
+}
+for (const button of energyButtons) button.addEventListener('click',()=>api.postMessage({type:'energy',code:Number(button.dataset.energy)}));
 window.addEventListener('message', ({data}) => {
+  if (data?.type === 'diagnostics') showEnergy(data.snapshot,data.timeline);
   if (data?.type === 'diagnostics') showHardware(data.snapshot);
   if (data?.type === 'diagnostics') showDiagnostics(data.snapshot);
   if (data?.type === 'appearance') appearance(data.appearance);

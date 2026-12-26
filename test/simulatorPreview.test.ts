@@ -42,6 +42,9 @@ it('renders an ADV canvas, nonce-bound script and controls without outside resou
   expect(html.match(/class="key-row"/g)).toHaveLength(4);
   expect(html.match(/class="key /g)).toHaveLength(56);
   expect(html).toContain('RAM-only demo');
+  expect(html).toContain('Energy laboratory (SIM)');
+  expect(html).toContain('data-action="startEnergy"');
+  expect(html).toMatch(/temperature: N\/D/);
 });
 
 it('uses the same device and magnified canvas with one mapped keyboard across all skins', () => {
@@ -165,9 +168,10 @@ it('requires a trusted local recognized project and fixed built bridge before ex
     ]);
     preview.open();
     const panel = createdPanels[0];
-    panel?.message({ type: 'start' });
+    if (!panel) throw new Error('Missing fixture panel');
+    panel.message({ type: 'start' });
     await vi.waitFor(() =>
-      expect(panel?.webview.postMessage).toHaveBeenCalledWith({
+      expect(panel.webview.postMessage).toHaveBeenCalledWith({
         type: 'status',
         status: 'error',
       }),
@@ -183,20 +187,30 @@ it('requires a trusted local recognized project and fixed built bridge before ex
     );
     await writeFile(binary, 'synthetic never executed');
     if (process.platform !== 'win32') await chmod(binary, 0o755);
-    panel?.message({ type: 'start' });
+    panel.message({ type: 'start' });
     await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(1));
     expect(launch.mock.calls[0]?.[0]).toContain('basalt_studio_bridge');
-    expect(launch.mock.calls[0]?.[2]).toBe(false);
-    panel?.message({ type: 'stop' });
+    expect(launch.mock.calls[0]?.[2]).toBe('diagnostics');
+    panel.message({ type: 'stop' });
     await vi.waitFor(() =>
-      expect(panel?.webview.postMessage).toHaveBeenCalledWith({
+      expect(panel.webview.postMessage).toHaveBeenCalledWith({
         type: 'status',
         status: 'stopped',
       }),
     );
-    panel?.message({ type: 'startHardware' });
+    panel.message({ type: 'startHardware' });
     await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
-    expect(launch.mock.calls[1]?.[2]).toBe(true);
+    expect(launch.mock.calls[1]?.[2]).toBe('hardware');
+    panel.message({ type: 'stop' });
+    await vi.waitFor(() =>
+      expect(panel.webview.postMessage).toHaveBeenCalledWith({
+        type: 'status',
+        status: 'stopped',
+      }),
+    );
+    panel.message({ type: 'startEnergy' });
+    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(3));
+    expect(launch.mock.calls[2]?.[2]).toBe('energy');
   } finally {
     preview.dispose();
     await rm(root, { recursive: true, force: true });

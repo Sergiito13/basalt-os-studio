@@ -78,7 +78,17 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     cancelCheck,
     dirCheck,
   ];
-  const controls = [start, stop, restart, hardwareStart],
+  const energyStart = button({ action: 'startEnergy' });
+  const energyAdvance = button({ energy: '141' }),
+    energyOff = button({ energy: '142' }),
+    energyWake = button({ energy: '143' }),
+    battery = button({ energy: '144' });
+  const energyStatus = { textContent: '' },
+    energyBattery = { textContent: '' },
+    energyDwell = { textContent: '' },
+    energyTimeline = { textContent: '' },
+    wakeMs = { textContent: '' };
+  const controls = [start, stop, restart, hardwareStart, energyStart],
     keys = [shift, fn, letter, down, one];
   const elements = new Map<string, unknown>([
     ['lcd', canvas],
@@ -93,6 +103,11 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['diagnostic-export', exportButton],
     ['hardware-status', hardwareStatus],
     ['hardware-observations', hardwareObservations],
+    ['energy-status', energyStatus],
+    ['energy-battery', energyBattery],
+    ['energy-dwell', energyDwell],
+    ['energy-timeline', energyTimeline],
+    ['energy-wake-ms', wakeMs],
     ['appearance', selector],
     ['device', device],
     ['skin-caption', caption],
@@ -113,7 +128,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
               ? [fault]
               : selector === '[data-hardware-key]'
                 ? hardware
-                : [],
+                : selector === '[data-energy]'
+                  ? [energyAdvance, energyOff, energyWake, battery]
+                  : [],
     },
     window: {
       addEventListener: (type: string, handler: (event: unknown) => void) =>
@@ -125,6 +142,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   expect(messages).toHaveBeenCalledWith({ type: 'ready' });
   expect(stop.disabled).toBe(true);
   expect(hardwareStart.disabled).toBe(false);
+  expect(energyStart.disabled).toBe(false);
+  trigger(energyStart, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'startEnergy' });
   trigger(hardwareStart, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'startHardware' });
   emit({ type: 'diagnostics' });
@@ -203,6 +223,75 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   emit({ type: 'diagnostics' });
   expect(cancelCheck.disabled).toBe(true);
   expect(stop.disabled).toBe(false);
+  expect(energyAdvance.disabled).toBe(true);
+  const energy = {
+    state: 0,
+    brightness: 100,
+    battery: null,
+    low: false,
+    transfers: true,
+    checkpointFailed: false,
+    dwellMs: [0, 0, 0, 0],
+    wakes: 0,
+    lastWakeMs: null,
+    firstKeyMs: null,
+    elapsedMs: 0,
+    deadlineMs: 30000,
+  };
+  emit({ type: 'diagnostics', snapshot: { ...snapshot, energy } });
+  expect(energyStatus.textContent).toContain('Booting');
+  expect(energyAdvance.disabled).toBe(true);
+  emit({
+    type: 'diagnostics',
+    snapshot: { ...snapshot, bootStep: 0, energy },
+    timeline: [energy],
+  });
+  expect(energyStatus.textContent).toBe('SIM: Active');
+  expect(energyBattery.textContent).toBe('N/D');
+  expect(energyDwell.textContent).toContain('Active: 0 ms');
+  expect(energyAdvance.disabled).toBe(false);
+  expect(energyWake.disabled).toBe(true);
+  expect(fault.disabled).toBe(true);
+  expect(energyTimeline.textContent).toContain('[0 ms] Active');
+  trigger(energyAdvance, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'energy', code: 141 });
+  const sleeping = {
+    ...energy,
+    state: 3,
+    brightness: 0,
+    battery: 5,
+    low: true,
+    transfers: false,
+    deadlineMs: null,
+    elapsedMs: 120000,
+    dwellMs: [30000, 90000, 0, 0],
+  };
+  emit({
+    type: 'diagnostics',
+    snapshot: { ...snapshot, bootStep: 0, energy: sleeping },
+    timeline: [energy, sleeping],
+  });
+  expect(energyStatus.textContent).toContain('Off / deep sleep | Low battery');
+  expect(energyBattery.textContent).toBe('SIM: 5%');
+  expect(energyAdvance.disabled).toBe(true);
+  expect(energyOff.disabled).toBe(true);
+  expect(energyWake.disabled).toBe(false);
+  expect(energyTimeline.textContent).toContain('[120000 ms] Off / deep sleep');
+  trigger(battery, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'energy', code: 144 });
+  emit({
+    type: 'diagnostics',
+    snapshot: {
+      ...snapshot,
+      bootStep: 0,
+      energy: { ...energy, lastWakeMs: 0, checkpointFailed: true },
+    },
+  });
+  expect(wakeMs.textContent).toBe('0 ms');
+  expect(energyStatus.textContent).toContain('Checkpoint failed');
+  emit({ type: 'diagnostics' });
+  expect(energyBattery.textContent).toBe('N/D');
+  expect(energyTimeline.textContent).toBe('');
   const bytes = Buffer.alloc(64800);
   bytes.writeUInt16LE(0xf800, 0);
   bytes.writeUInt16LE(0x07e0, 2);
