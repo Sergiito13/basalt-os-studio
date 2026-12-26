@@ -288,6 +288,42 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 <h3>Observed transition timeline (last 32)</h3><pre id="energy-timeline" aria-label="Observed energy timeline"></pre>
 <p>Physical wake latency, current, consumption (mWh), battery health and temperature: N/D. Host timings exclude the pipe and webview paint. Dwell includes simulated time advances; no estimate of real energy use. Off uses a RAM-only checkpoint. Restart clears this lab.</p>
 </details>
+<details class="zoom-panel" id="storage-lab">
+<summary>microSD laboratory (SIM)</summary>
+<p>Start the isolated BSF5 bridge. In the actual LCD open <code>monitor</code> (or Apps → Monitor), go to page 2 and press Fn+2/F2. Capacity and state below are observations of the native storage manager. No host files, card reader, or physical media are accessed.</p>
+<button type="button" data-action="startStorage">Start microSD lab</button>
+<p id="storage-status" role="status">microSD lab not connected. Rebuild the BSF5 bridge.</p>
+<dl class="energy-grid" aria-label="Simulated storage observations">
+<div><dt>Provider state</dt><dd id="storage-provider">N/D</dd></div>
+<div><dt>Card presence (SIM)</dt><dd id="storage-present">N/D</dd></div>
+<div><dt>Manager state</dt><dd id="storage-manager">N/D</dd></div>
+<div><dt>Capacity (SIM)</dt><dd id="storage-total">N/D</dd></div>
+<div><dt>Free (SIM)</dt><dd id="storage-free">N/D</dd></div>
+<div><dt>Used (SIM)</dt><dd id="storage-used">N/D</dd></div>
+<div><dt>Last operation (SIM)</dt><dd id="storage-result">N/D</dd></div>
+<div><dt>Faults injected</dt><dd id="storage-faults">N/D</dd></div>
+</dl>
+<div aria-label="Simulated capacity">
+<button type="button" data-storage="148" disabled>8 GiB</button>
+<button type="button" data-storage="149" disabled>32 GiB</button>
+<button type="button" data-storage="150" disabled>64 GiB</button>
+</div>
+<div aria-label="Simulated presence and failures">
+<button type="button" data-storage="151" disabled>Remove card</button>
+<button type="button" data-storage="152" disabled>Insert card</button>
+<button type="button" data-storage="153" disabled>Fail file reads</button>
+<button type="button" data-storage="154" disabled>Restore reads</button>
+<button type="button" data-storage="155" disabled>Fail metadata</button>
+<button type="button" data-storage="156" disabled>Restore metadata</button>
+<button type="button" data-storage="157" disabled>Fail cleanup</button>
+<button type="button" data-storage="158" disabled>Restore cleanup</button>
+</div>
+<div aria-label="Native manager keyboard">
+<button type="button" data-storage-key="13" disabled>OK / confirm / retry / reconnect</button>
+<button type="button" data-storage-key="27" disabled>Esc / close</button>
+</div>
+<p>Use OK twice to eject. Cleanup pending is not safe to remove; restore cleanup and retry. Reinsertion after intentional ejection stays unmounted until explicit reconnect. Invalid metadata appears as N/D. Read failures exercise actual local file reads, not physical hardware. Restart restores the isolated demo.</p>
+</details>
 </main>
 <script nonce="${nonce}">${previewScript}</script>
 ${resources ? `<script nonce="${nonce}" src="${resources.script}"></script>` : ''}

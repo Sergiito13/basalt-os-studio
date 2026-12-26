@@ -7,10 +7,11 @@ import {
   isDiagnosticCommand,
 } from './diagnostics';
 import { type EnergyCommand, isEnergyCommand } from './energy';
+import { isStorageCommand, type StorageCommand } from './storage';
 
 export type BridgeStatus =
   'stopped' | 'starting' | 'running' | 'stopping' | 'error';
-export type BridgeMode = 'diagnostics' | 'hardware' | 'energy';
+export type BridgeMode = 'diagnostics' | 'hardware' | 'energy' | 'storage';
 type Launch = (
   command: string,
   cwd: string,
@@ -26,6 +27,7 @@ export function spawnBridge(
     diagnostics: '--diagnostics',
     hardware: '--hardware-check',
     energy: '--energy-lab',
+    storage: '--storage-lab',
   } as const;
   return spawn(command, [args[mode]], {
     cwd,
@@ -128,6 +130,7 @@ export class BridgeSession {
     if (
       !isDiagnosticCommand(code) ||
       this.mode === 'energy' ||
+      this.mode === 'storage' ||
       !this.reader.diagnostics ||
       this.reader.diagnostics.bootStep ||
       this.current !== 'running' ||
@@ -140,10 +143,17 @@ export class BridgeSession {
   }
 
   energy(code: EnergyCommand): void {
+    if (isEnergyCommand(code)) this.labCommand('energy', code);
+  }
+
+  storage(code: StorageCommand): void {
+    if (isStorageCommand(code)) this.labCommand('storage', code);
+  }
+
+  private labCommand(mode: 'energy' | 'storage', code: number): void {
     if (
-      !isEnergyCommand(code) ||
-      this.mode !== 'energy' ||
-      !this.reader.diagnostics?.energy ||
+      this.mode !== mode ||
+      !this.reader.diagnostics?.[mode] ||
       this.reader.diagnostics.bootStep ||
       this.current !== 'running' ||
       !this.visible ||
@@ -184,6 +194,14 @@ export class BridgeSession {
     this.deadline = setTimeout(() => this.fail(), 5000);
   }
 
+  private protocolMatches(): boolean {
+    const snapshot = this.reader.diagnostics;
+    return (
+      (this.mode === 'energy') === Boolean(snapshot?.energy) &&
+      (this.mode === 'storage') === Boolean(snapshot?.storage)
+    );
+  }
+
   private receive(data: Buffer): void {
     if (this.current === 'stopping' || this.current === 'error') return;
     if (!this.awaiting) {
@@ -193,10 +211,7 @@ export class BridgeSession {
     try {
       const frame = this.reader.push(data);
       if (frame === undefined) return;
-      if (
-        (this.mode === 'energy') !==
-        Boolean(this.reader.diagnostics?.energy)
-      ) {
+      if (!this.protocolMatches()) {
         this.fail();
         return;
       }
