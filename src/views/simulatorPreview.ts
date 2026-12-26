@@ -5,13 +5,18 @@ import * as vscode from 'vscode';
 
 import { type Appearance, type AppearancePreference } from '../core/appearance';
 import { type PreviewAction, previewAction } from '../simulator/bridgeProtocol';
-import { BridgeSession, type BridgeStatus } from '../simulator/bridgeSession';
+import {
+  type BridgeMode,
+  BridgeSession,
+  type BridgeStatus,
+} from '../simulator/bridgeSession';
 import { planSimulator } from '../simulator/desktopSimulator';
 import {
   type DiagnosticCommand,
   type DiagnosticSnapshot,
   eventNames,
 } from '../simulator/diagnostics';
+import { EnergyTimeline } from '../simulator/energy';
 import {
   busy,
   recognized,
@@ -19,6 +24,12 @@ import {
   stillOpen,
 } from '../simulator/simulatorCommands';
 import { previewHtml } from './previewHtml';
+
+const startModes = {
+  start: 'diagnostics',
+  startHardware: 'hardware',
+  startEnergy: 'energy',
+} as const;
 
 async function availableFolder(
   folder: vscode.WorkspaceFolder | undefined,
@@ -37,7 +48,8 @@ export class SimulatorPreview implements vscode.Disposable {
   private diagnostics: DiagnosticSnapshot | undefined;
   private generation = 0;
   private selecting = false;
-  private hardwareMode = false;
+  private mode: BridgeMode = 'diagnostics';
+  private readonly energyTimeline = new EnergyTimeline();
 
   constructor(private readonly appearance: AppearancePreference) {}
 
@@ -61,25 +73,41 @@ export class SimulatorPreview implements vscode.Disposable {
     );
     this.panel = panel;
     let posting = false;
+    let lastPosted: string | undefined;
     const session = new BridgeSession(
       (status) => {
         if (this.session !== session) return;
         if (status !== 'running') {
           this.latest = undefined;
+          lastPosted = undefined;
           this.diagnostics = undefined;
+          this.energyTimeline.reset();
           this.sendDiagnostics();
         }
         this.sendStatus(status);
       },
       (frame, diagnostics) => {
         if (this.session !== session) return;
+        const unchanged = diagnostics?.energy && lastPosted === frame;
         this.latest = frame;
         this.diagnostics = diagnostics;
+        if (diagnostics?.energy && !diagnostics.bootStep)
+          this.energyTimeline.observe(diagnostics.energy);
         if (panel.visible && !posting) {
           posting = true;
           this.sendDiagnostics();
+          if (unchanged) {
+            posting = false;
+            return;
+          }
           void panel.webview.postMessage({ type: 'frame', frame }).then(
-            () => {
+            (delivered) => {
+              if (
+                delivered &&
+                this.session === session &&
+                session.state === 'running'
+              )
+                lastPosted = frame;
               posting = false;
             },
             () => {
@@ -110,7 +138,10 @@ export class SimulatorPreview implements vscode.Disposable {
       if (action)
         void this.handle(action).catch(() => this.sendStatus('error'));
     });
-    panel.onDidChangeViewState(() => session.setVisible(panel.visible));
+    panel.onDidChangeViewState(() => {
+      if (!panel.visible) lastPosted = undefined;
+      session.setVisible(panel.visible);
+    });
     panel.onDidDispose(() => {
       this.generation++;
       this.selecting = false;
@@ -118,6 +149,7 @@ export class SimulatorPreview implements vscode.Disposable {
       this.session = undefined;
       this.folder = undefined;
       this.latest = undefined;
+      this.energyTimeline.reset();
       void session.stop();
     });
   }
@@ -126,6 +158,7 @@ export class SimulatorPreview implements vscode.Disposable {
     void this.panel?.webview.postMessage({
       type: 'diagnostics',
       snapshot: this.diagnostics,
+      timeline: this.energyTimeline.events,
     });
   }
 
@@ -190,7 +223,7 @@ export class SimulatorPreview implements vscode.Disposable {
 
   private async start(
     preferred?: vscode.WorkspaceFolder,
-    hardware = false,
+    mode: BridgeMode = 'diagnostics',
   ): Promise<void> {
     const session = this.session;
     if (
@@ -208,8 +241,8 @@ export class SimulatorPreview implements vscode.Disposable {
       if (!prepared || token !== this.generation || !stillOpen(prepared.folder))
         return;
       this.folder = prepared.folder;
-      this.hardwareMode = hardware;
-      session.start(prepared.plan.command, prepared.plan.cwd, hardware);
+      this.mode = mode;
+      session.start(prepared.plan.command, prepared.plan.cwd, mode);
     } finally {
       if (token === this.generation) this.selecting = false;
     }
@@ -242,7 +275,7 @@ export class SimulatorPreview implements vscode.Disposable {
     const folder = this.folder;
     await session.stop();
     if (token === this.generation && this.session === session)
-      await this.start(folder, this.hardwareMode);
+      await this.start(folder, this.mode);
   }
 
   private key(session: BridgeSession, code: number): void {
@@ -268,6 +301,8 @@ export class SimulatorPreview implements vscode.Disposable {
     action: PreviewAction,
   ): Promise<void> {
     if (action.type === 'diagnostic') this.inject(session, action.code);
+    if (action.type === 'energy' && this.folder && stillOpen(this.folder))
+      session.energy(action.code);
     if (action.type === 'exportDiagnostics') await this.exportDiagnostics();
     if (action.type === 'appearance')
       await this.changeAppearance(action.appearance);
@@ -281,7 +316,8 @@ export class SimulatorPreview implements vscode.Disposable {
         break;
       case 'start':
       case 'startHardware':
-        await this.start(undefined, action.type === 'startHardware');
+      case 'startEnergy':
+        await this.start(undefined, startModes[action.type]);
         break;
       case 'stop':
         await this.stop(session);

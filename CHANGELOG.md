@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- BSST-014 - opt-in energy laboratory with genuine core idle, wake, synthetic battery and bounded timeline; physical energy measurements remain unavailable.
+
 - BSST-008 - more faithful Cardputer ADV and Classic frontal geometry, physical key legends, press feedback and independent LCD zoom.
 
 - BSST-007 - explicit local compilation and test center with verified task results, offline Cardputer ADV profiles and app flash reserve.
