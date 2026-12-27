@@ -16,6 +16,7 @@ import {
   type EnergyCommand,
   isEnergyCommand,
 } from './energy';
+import { decodePerformance, performanceBytes } from './performance';
 import {
   decodeStorage,
   isStorageCommand,
@@ -29,6 +30,18 @@ const header3 = Buffer.from([66, 83, 70, 51, 240, 0, 135, 0]);
 const header4 = Buffer.from([66, 83, 70, 52, 240, 0, 135, 0]);
 const header5 = Buffer.from([66, 83, 70, 53, 240, 0, 135, 0]);
 const header6 = Buffer.from([66, 83, 70, 54, 240, 0, 135, 0]);
+const header7 = Buffer.from([66, 83, 70, 55, 240, 0, 135, 0]);
+const headers = [header, header2, header3, header4, header5, header6, header7];
+const trailers = [
+  0,
+  0,
+  0,
+  hardwareBytes,
+  energyBytes,
+  storageBytes,
+  capabilitiesBytes,
+  performanceBytes,
+];
 const controlActions = [
   'ready',
   'start',
@@ -36,6 +49,7 @@ const controlActions = [
   'startEnergy',
   'startStorage',
   'startCapabilities',
+  'startPerformance',
   'startRecoveryInterrupted',
   'startRecoveryCorrupt',
   'startRecoveryStable',
@@ -113,29 +127,15 @@ export function previewAction(value: unknown): PreviewAction | undefined {
 /** Fixed-size, backwards-compatible accumulator. Multiple/oversized frames are protocol failures. */
 export class FrameReader {
   private readonly data = Buffer.alloc(
-    header.length +
-      frameBytes +
-      diagnosticBytes +
-      Math.max(hardwareBytes, energyBytes, storageBytes, capabilitiesBytes),
+    header.length + frameBytes + diagnosticBytes + Math.max(...trailers),
   );
   private used = 0;
   private version: number | undefined;
   diagnostics: DiagnosticSnapshot | undefined;
   private resolveVersion(): number {
     const prefix = this.data.subarray(0, header.length);
-    const version = prefix.equals(header)
-      ? 1
-      : prefix.equals(header2)
-        ? 2
-        : prefix.equals(header3)
-          ? 3
-          : prefix.equals(header4)
-            ? 4
-            : prefix.equals(header5)
-              ? 5
-              : prefix.equals(header6)
-                ? 6
-                : 0;
+    const version =
+      headers.findIndex((candidate) => prefix.equals(candidate)) + 1;
     if (!version || (this.version !== undefined && this.version !== version))
       throw new Error('Unsupported simulator frame');
     this.version = version;
@@ -151,6 +151,13 @@ export class FrameReader {
       this.data.subarray(start, start + diagnosticBytes),
       version >= 3,
     );
+    if (version === 7)
+      return {
+        ...diagnostics,
+        performance: decodePerformance(
+          this.data.subarray(start + diagnosticBytes, length),
+        ),
+      };
     if (version === 6)
       return {
         ...diagnostics,
@@ -192,15 +199,7 @@ export class FrameReader {
       header.length +
       frameBytes +
       (version >= 2 ? diagnosticBytes : 0) +
-      (version === 3
-        ? hardwareBytes
-        : version === 4
-          ? energyBytes
-          : version === 5
-            ? storageBytes
-            : version === 6
-              ? capabilitiesBytes
-              : 0);
+      (trailers[version] ?? 0);
     if (this.used > length) throw new Error('Oversized simulator frame');
     if (this.used !== length) return undefined;
     this.diagnostics = this.decodeMetadata(version, length);

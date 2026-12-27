@@ -1,4 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
 
 import { FrameReader, isKey } from './bridgeProtocol';
 import {
@@ -7,6 +8,7 @@ import {
   isDiagnosticCommand,
 } from './diagnostics';
 import { type EnergyCommand, isEnergyCommand } from './energy';
+import { type PerformanceResult, PerformanceRun } from './performance';
 import { isStorageCommand, type StorageCommand } from './storage';
 
 export type BridgeStatus =
@@ -17,6 +19,7 @@ export type BridgeMode =
   | 'energy'
   | 'storage'
   | 'capabilities'
+  | 'performance'
   | 'recoveryInterrupted'
   | 'recoveryCorrupt'
   | 'recoveryStable';
@@ -37,6 +40,7 @@ export function spawnBridge(
     energy: '--energy-lab',
     storage: '--storage-lab',
     capabilities: '--capabilities-lab',
+    performance: '--performance-lab',
     recoveryInterrupted: '--recovery-interrupted',
     recoveryCorrupt: '--recovery-corrupt',
     recoveryStable: '--recovery-stable',
@@ -60,6 +64,8 @@ export class BridgeSession {
   private readonly queue: number[] = [];
   private visible = true;
   private current: BridgeStatus = 'stopped';
+  private benchmark = new PerformanceRun();
+  private requestStarted: number | undefined;
   private mode: BridgeMode = 'diagnostics';
 
   constructor(
@@ -69,6 +75,7 @@ export class BridgeSession {
       diagnostics?: DiagnosticSnapshot,
     ) => void,
     private readonly launch: Launch = spawnBridge,
+    private readonly results: (result?: PerformanceResult) => void = () => {},
   ) {}
 
   get state(): BridgeStatus {
@@ -79,6 +86,10 @@ export class BridgeSession {
   }
   setVisible(visible: boolean): void {
     this.visible = visible;
+    if (!visible && this.mode === 'performance' && !this.benchmark.done) {
+      this.benchmark.cancel();
+      this.results();
+    }
   }
 
   private change(status: BridgeStatus): void {
@@ -90,6 +101,8 @@ export class BridgeSession {
     if (this.child) return;
     this.reader = new FrameReader();
     this.mode = mode;
+    this.benchmark = new PerformanceRun();
+    this.requestStarted = undefined;
     let child: ChildProcessWithoutNullStreams;
     try {
       child = this.launch(command, cwd, mode);
@@ -120,7 +133,8 @@ export class BridgeSession {
         this.visible &&
         this.current === 'running' &&
         !this.awaiting &&
-        !this.queue.length
+        !this.queue.length &&
+        !(this.mode === 'performance' && this.benchmark.done)
       )
         this.request(1);
     }, 250);
@@ -128,6 +142,7 @@ export class BridgeSession {
 
   key(code: number): void {
     if (
+      this.mode === 'performance' ||
       !isKey(code) ||
       this.current !== 'running' ||
       !this.visible ||
@@ -141,6 +156,7 @@ export class BridgeSession {
   diagnostic(code: DiagnosticCommand): void {
     if (
       !isDiagnosticCommand(code) ||
+      this.mode === 'performance' ||
       this.mode === 'energy' ||
       this.mode === 'storage' ||
       !this.reader.diagnostics ||
@@ -211,7 +227,8 @@ export class BridgeSession {
     return (
       (this.mode === 'energy') === Boolean(snapshot?.energy) &&
       (this.mode === 'storage') === Boolean(snapshot?.storage) &&
-      (this.mode === 'capabilities') === Boolean(snapshot?.capabilities)
+      (this.mode === 'capabilities') === Boolean(snapshot?.capabilities) &&
+      (this.mode === 'performance') === Boolean(snapshot?.performance)
     );
   }
 
@@ -224,6 +241,7 @@ export class BridgeSession {
     try {
       const frame = this.reader.push(data);
       if (frame === undefined) return;
+      const receivedAt = this.mode === 'performance' ? performance.now() : 0;
       if (!this.protocolMatches()) {
         this.fail();
         return;
@@ -233,9 +251,29 @@ export class BridgeSession {
       if (this.current === 'starting') this.change('running');
       if (this.reader.diagnostics) this.frame(frame, this.reader.diagnostics);
       else this.frame(frame);
+      this.advanceBenchmark(receivedAt);
       this.drain();
     } catch {
       this.fail();
+    }
+  }
+
+  private advanceBenchmark(receivedAt: number): void {
+    if (this.mode !== 'performance' || this.benchmark.done) return;
+    const snapshot = this.reader.diagnostics;
+    if (!snapshot?.performance || snapshot.bootStep) return;
+    if (this.requestStarted !== undefined) {
+      this.benchmark.observe(
+        snapshot.performance,
+        this.requestStarted,
+        receivedAt,
+      );
+      if (this.benchmark.done) this.results(this.benchmark.result());
+    }
+    const key = this.benchmark.nextKey();
+    if (key !== undefined && this.visible) {
+      this.requestStarted = performance.now();
+      this.request(key);
     }
   }
 

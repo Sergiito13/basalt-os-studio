@@ -1,4 +1,5 @@
 import { type EnergySnapshot } from './energy';
+import { type PerformanceSnapshot } from './performance';
 import { type StorageSnapshot } from './storage';
 
 export const diagnosticBytes = 168;
@@ -98,6 +99,7 @@ export interface DiagnosticSnapshot {
   readonly capabilities?: readonly number[];
   readonly energy?: EnergySnapshot;
   readonly storage?: StorageSnapshot;
+  readonly performance?: PerformanceSnapshot;
   readonly bootStep: number;
   readonly faults: number;
   readonly degraded: number;

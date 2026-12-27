@@ -307,3 +307,79 @@ it('requires explicit BSF5 mode and boot before storage commands, blocks unrelat
     }
   }
 });
+
+it('runs exactly the bounded keyboard benchmark only in explicit BSF7 mode', async () => {
+  const script = [
+    'let boot=1;',
+    'const send=(code)=>{const meta=Buffer.alloc(168);meta[0]=boot;const perf=Buffer.alloc(12);perf.writeUInt32LE(1200);perf.writeUInt32LE(100,4);perf.writeUInt32LE(4096,8);process.stdout.write(Buffer.concat([Buffer.from([66,83,70,55,240,0,135,0]),Buffer.alloc(64800,code),meta,perf]))};',
+    "send(0);process.stdin.on('data',d=>{for(const b of d){if(b===1)boot=0;send(b)}});",
+  ].join('');
+  const frames = vi.fn<(frame: string, diagnostics?: unknown) => void>();
+  const result = vi.fn();
+  const session = new BridgeSession(vi.fn(), frames, launch(script), result);
+  try {
+    session.start('unused', 'unused', 'performance');
+    session.key(13);
+    await vi.waitFor(() => expect(result).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    expect(result).toHaveBeenCalledWith(
+      expect.objectContaining({
+        samples: 20,
+        peakKiB: 4096,
+        nativeRenderMs: { p50: 1.2, p95: 1.2, max: 1.2 },
+      }),
+    );
+    expect(frames).toHaveBeenCalledTimes(26);
+    expect(
+      frames.mock.calls
+        .slice(2)
+        .map(([encoded]) => Buffer.from(encoded, 'base64')[0]),
+    ).toEqual(Array.from({ length: 24 }, (_, i) => (i % 2 === 0 ? 131 : 130)));
+    session.key(13);
+    session.diagnostic(135);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(frames).toHaveBeenCalledTimes(26);
+  } finally {
+    await session.stop();
+  }
+  for (const [mode, source] of [
+    ['performance', fixture],
+    ['diagnostics', script],
+  ] as const) {
+    const wrong = new BridgeSession(vi.fn(), vi.fn(), launch(source));
+    try {
+      wrong.start('unused', 'unused', mode);
+      await vi.waitFor(() => expect(wrong.state).toBe('error'));
+    } finally {
+      await wrong.stop();
+    }
+  }
+});
+
+it('does not publish partial performance samples when the panel becomes hidden', async () => {
+  const script = [
+    'let boot=1;',
+    'const send=(code)=>{const meta=Buffer.alloc(168);meta[0]=boot;process.stdout.write(Buffer.concat([Buffer.from([66,83,70,55,240,0,135,0]),Buffer.alloc(64800,code),meta,Buffer.alloc(12)]))};',
+    "send(0);process.stdin.on('data',d=>{for(const b of d){if(b===1)boot=0;setTimeout(()=>send(b),25)}});",
+  ].join('');
+  const frames = vi.fn();
+  const result = vi.fn();
+  const session = new BridgeSession(vi.fn(), frames, launch(script), result);
+  try {
+    session.start('unused', 'unused', 'performance');
+    await vi.waitFor(() =>
+      expect(frames.mock.calls.length).toBeGreaterThanOrEqual(3),
+    );
+    session.setVisible(false);
+    expect(result).toHaveBeenCalledWith();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const count = frames.mock.calls.length;
+    session.setVisible(true);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(frames.mock.calls.length).toBe(count);
+    expect(result).toHaveBeenCalledTimes(1);
+  } finally {
+    await session.stop();
+  }
+});
