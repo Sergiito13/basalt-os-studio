@@ -51,6 +51,9 @@ try {
     extensionTestsEnv: {
       ...(fixture && simulate ? { BSST_TASK_HOST_FIXTURE: fixture } : {}),
       ...(fixture && buildCenter ? { BSST_BUILD_HOST_FIXTURE: fixture } : {}),
+      ...(process.env.BSST_PERFORMANCE_HOST === '1'
+        ? { BSST_PERFORMANCE_HOST: '1' }
+        : {}),
       ...(process.env.BSST_BRIDGE_HOST_ROOT
         ? { BSST_BRIDGE_HOST_ROOT: process.env.BSST_BRIDGE_HOST_ROOT }
         : {}),

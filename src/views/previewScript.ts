@@ -50,7 +50,7 @@ selector.addEventListener('change', () => {
 document.getElementById('adv3d-toggle')?.addEventListener('click', () => { const scene = document.getElementById('adv3d'); const toggle = document.getElementById('adv3d-toggle'); if (!scene || !toggle) return; scene.hidden = !scene.hidden; toggle.textContent = scene.hidden ? '3D view' : 'Flat view'; });
 const controls = [...document.querySelectorAll('[data-action]')];
 const keys = [...document.querySelectorAll('[data-key]')];
-let running = false, shift = false, fn = false;
+let running = false, shift = false, fn = false, benchmarkMode = false;
 function state(value) {
   running = value === 'running';
   const labels = {stopped:'Stopped - build the bridge, then Start',starting:'Starting...',running:'Running - isolated demo',stopping:'Stopping...',error:'Bridge unavailable or protocol error'};
@@ -61,7 +61,7 @@ function state(value) {
       : action === 'stop' ? value !== 'running' && value !== 'starting'
       : !running;
   }
-  for (const button of keys) button.disabled = !running || button.dataset.key === 'unsupported';
+  for (const button of keys) button.disabled = !running || benchmarkMode || button.dataset.key === 'unsupported';
   if (!running) { context.clearRect(0,0,240,135); zoomContext.clearRect(0,0,240,135); shift = fn = false; modifiers(); }
 }
 function modifiers() {
@@ -85,7 +85,7 @@ function draw(encoded) {
   mirror();
 }
 function send(code) {
-  if (running) api.postMessage({type:'key',code});
+  if (running && !benchmarkMode) api.postMessage({type:'key',code});
 }
 const fnKeys = {49:132,50:133,59:130,44:128,46:131,47:129,27:134};
 const shifted = {49:33,50:64,51:35,52:36,53:37,54:94,55:38,56:42,57:40,48:41,45:95,61:43,91:123,93:125,92:124,59:58,39:34,44:60,46:62,47:63};
@@ -133,9 +133,11 @@ function showCapabilities(snapshot) {
   capabilityList.textContent = states ? capabilityLabels.map((label, index) => label + ': ' + capabilityStates[states[index]]).join('\\n') : '';
 }
 function showDiagnostics(snapshot) {
+  benchmarkMode = !!snapshot?.performance;
+  for (const button of keys) button.disabled = !running || benchmarkMode || button.dataset.key === 'unsupported';
   if (!diagnosticStatus || !diagnosticEvents || !diagnosticExport) return;
   const available = !!snapshot;
-  for (const button of diagnosticButtons) button.disabled = !available || snapshot.bootStep !== 0 || !!snapshot.energy || !!snapshot.storage;
+  for (const button of diagnosticButtons) button.disabled = !available || snapshot.bootStep !== 0 || !!snapshot.energy || !!snapshot.storage || !!snapshot.performance;
   diagnosticExport.disabled = !available;
   if (!available) {
     diagnosticStatus.textContent = 'Diagnostics unavailable; rebuild the host bridge for BSF2 support.';
@@ -239,7 +241,22 @@ function showStorage(snapshot) {
 for (const button of storageButtons) button.addEventListener('click',()=>api.postMessage({type:'storage',code:Number(button.dataset.storage)}));
 for (const button of storageKeys) button.addEventListener('click',()=>send(Number(button.dataset.storageKey)));
 
+function performanceReport(report) {
+  if (!report) return '';
+  const r = report.result;
+  const stats = (d) => 'p50 '+d.p50.toFixed(3)+' | p95 '+d.p95.toFixed(3)+' | max '+d.max.toFixed(3)+' ms';
+  return 'Binary SHA-256: '+report.build.slice(0,12)+' | '+r.workload+' | '+r.samples+' samples\\n'+
+    'Keyboard roundtrip: '+stats(r.keyboardMs)+'\\nNative renderer: '+stats(r.nativeRenderMs)+'\\nNative dispatch & poll: '+stats(r.nativeDispatchMs)+
+    '\\nResponse throughput: '+r.responsesPerSecond.toFixed(1)+' frames/s\\nBridge peak resident: '+(r.peakKiB == null?'N/D':(r.peakKiB/1024).toFixed(2)+' MiB');
+}
+function showPerformance(data) {
+  text('performance-status', data.measuring ? 'Running fixed benchmark after boot. Keep this panel visible...' :
+    data.latest ? 'Completed measurement, host only. Restart to repeat.' : 'No completed measurement. Start or restart BSF7.');
+  text('performance-latest', data.latest ? 'LATEST\\n'+performanceReport(data.latest) : '');
+  text('performance-previous', data.previous ? 'PREVIOUS\\n'+performanceReport(data.previous) : '');
+}
 window.addEventListener('message', ({data}) => {
+  if (data?.type === 'performance') showPerformance(data);
   if (data?.type === 'diagnostics') showEnergy(data.snapshot,data.timeline);
   if (data?.type === 'diagnostics') showStorage(data.snapshot);
   if (data?.type === 'diagnostics') showHardware(data.snapshot);

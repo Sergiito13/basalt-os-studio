@@ -11,6 +11,7 @@ import {
   appearances,
 } from '../src/core/appearance';
 import { BridgeSession } from '../src/simulator/bridgeSession';
+import * as performance from '../src/simulator/performance';
 import { previewHtml } from '../src/views/previewHtml';
 import { SimulatorPreview } from '../src/views/simulatorPreview';
 import { createdPanels } from './support/api';
@@ -43,6 +44,8 @@ it('renders an ADV canvas, nonce-bound script and controls without outside resou
   expect(html.match(/class="key /g)).toHaveLength(56);
   expect(html).toContain('RAM-only demo');
   expect(html).toContain('Energy laboratory (SIM)');
+  expect(html).toContain('Performance laboratory (BSST-018)');
+  expect(html).toContain('data-action="startPerformance"');
   expect(html).toContain('data-action="startEnergy"');
   expect(html).toContain('data-action="startStorage"');
   expect(html).toContain('microSD laboratory (SIM)');
@@ -213,6 +216,29 @@ it('requires a trusted local recognized project and fixed built bridge before ex
     panel.message({ type: 'startEnergy' });
     await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(3));
     expect(launch.mock.calls[2]?.[2]).toBe('energy');
+    panel.message({ type: 'stop' });
+    await vi.waitFor(() =>
+      expect(panel.webview.postMessage).toHaveBeenCalledWith({
+        type: 'status',
+        status: 'stopped',
+      }),
+    );
+    const fingerprint = vi
+      .spyOn(performance, 'buildFingerprint')
+      .mockRejectedValueOnce(new Error('Unavailable'));
+    vi.mocked(panel.webview.postMessage).mockClear();
+    panel.message({ type: 'startPerformance' });
+    await vi.waitFor(() =>
+      expect(panel.webview.postMessage).toHaveBeenCalledWith({
+        type: 'status',
+        status: 'error',
+      }),
+    );
+    expect(launch).toHaveBeenCalledTimes(3);
+    fingerprint.mockRestore();
+    panel.message({ type: 'startPerformance' });
+    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(4));
+    expect(launch.mock.calls[3]?.[2]).toBe('performance');
   } finally {
     preview.dispose();
     await rm(root, { recursive: true, force: true });

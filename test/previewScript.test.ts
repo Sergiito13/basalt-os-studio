@@ -90,6 +90,10 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     wakeMs = { textContent: '' };
   const storageStart = button({ action: 'startStorage' });
   const recoveryStart = button({ action: 'startRecoveryInterrupted' });
+  const perfStart = button({ action: 'startPerformance' });
+  const perfStatus = { textContent: '' },
+    perfLatest = { textContent: '' },
+    perfPrevious = { textContent: '' };
   const capabilityStart = button({ action: 'startCapabilities' });
   const capabilityStatus = { textContent: '' },
     capabilityList = { textContent: '' };
@@ -109,6 +113,7 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
       storageStart,
       recoveryStart,
       capabilityStart,
+      perfStart,
     ],
     keys = [shift, fn, letter, down, one];
   const elements = new Map<string, unknown>([
@@ -120,6 +125,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['zoom-close', zoomClose],
     ['status', status],
     ['diagnostic-status', diagnosticStatus],
+    ['performance-status', perfStatus],
+    ['performance-latest', perfLatest],
+    ['performance-previous', perfPrevious],
     ['capability-status', capabilityStatus],
     ['capability-states', capabilityList],
     ['diagnostic-events', diagnosticEvents],
@@ -170,6 +178,33 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   });
   const emit = (data: unknown) => windowListeners.get('message')?.({ data });
   expect(messages).toHaveBeenCalledWith({ type: 'ready' });
+  trigger(perfStart, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'startPerformance' });
+  const d = { p50: 1, p95: 2, max: 3 };
+  const report = {
+    build: '1234567890123456',
+    result: {
+      workload: 'menu-up-down-v1',
+      samples: 20,
+      keyboardMs: d,
+      nativeRenderMs: d,
+      nativeDispatchMs: d,
+      responsesPerSecond: 55,
+      peakKiB: null,
+    },
+  };
+  emit({ type: 'performance', measuring: true });
+  expect(perfStatus.textContent).toContain('Running fixed benchmark');
+  emit({
+    type: 'performance',
+    measuring: false,
+    latest: report,
+    previous: report,
+  });
+  expect(perfLatest.textContent).toContain('Keyboard roundtrip: p50 1.000');
+  expect(perfLatest.textContent).toContain('Bridge peak resident: N/D');
+  expect(perfPrevious.textContent).toContain('PREVIOUS');
+
   expect(stop.disabled).toBe(true);
   expect(hardwareStart.disabled).toBe(false);
   expect(energyStart.disabled).toBe(false);

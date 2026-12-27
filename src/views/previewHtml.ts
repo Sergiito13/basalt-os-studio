@@ -328,6 +328,15 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 </div>
 <p>Use OK twice to eject. Cleanup pending is not safe to remove; restore cleanup and retry. Reinsertion after intentional ejection stays unmounted until explicit reconnect. Invalid metadata appears as N/D. Read failures exercise actual local file reads, not physical hardware. Restart restores the isolated demo.</p>
 </details>
+<details class="zoom-panel" id="performance-lab">
+<summary>Performance laboratory (BSST-018)</summary>
+<p>Stop other sessions first. Start a repeatable, isolated native menu benchmark: 24 alternating down/up requests; the first four warm up the bridge. No hardware, files or network are used by the workload.</p>
+<button type="button" data-action="startPerformance">Run performance benchmark</button>
+<p id="performance-status" role="status">No measurement yet. Rebuild the BSF7 bridge.</p>
+<pre id="performance-latest" aria-label="Latest benchmark"></pre>
+<pre id="performance-previous" aria-label="Previous benchmark"></pre>
+<p>Keyboard response is host pipe request to decoded LCD frame, not physical latency. Native dispatch includes the menu operation and local task polling; native render includes RGB565 framebuffer and diagnostics encoding. Responses/s is sequential bridge throughput, not FPS of the 3D model. Memory is the bridge process peak resident/working set, not ESP RAM. Physical LCD latency, current and memory: N/D. Restart repeats the same workload; stop and rebuild to compare a new binary on this computer. Comparisons are local, retained only in this Studio session, and use the same workload and units. Avoid other heavy tasks for a fair comparison.</p>
+</details>
 <details class="zoom-panel" id="recovery-lab">
 <summary>Recovery laboratory (BSST-016)</summary>
 <p>Isolated RAM-only scenarios. Stop the current session first. Every scenario starts locked; use the public simulator key <code>studio</code>.</p>

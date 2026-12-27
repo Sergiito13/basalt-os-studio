@@ -18,6 +18,10 @@ import {
 } from '../simulator/diagnostics';
 import { EnergyTimeline } from '../simulator/energy';
 import {
+  buildFingerprint,
+  PerformanceComparison,
+} from '../simulator/performance';
+import {
   busy,
   recognized,
   selectProject,
@@ -30,6 +34,7 @@ const startModes = {
   startHardware: 'hardware',
   startEnergy: 'energy',
   startStorage: 'storage',
+  startPerformance: 'performance',
   startCapabilities: 'capabilities',
   startRecoveryInterrupted: 'recoveryInterrupted',
   startRecoveryCorrupt: 'recoveryCorrupt',
@@ -58,6 +63,9 @@ export class SimulatorPreview implements vscode.Disposable {
   private generation = 0;
   private selecting = false;
   private mode: BridgeMode = 'diagnostics';
+  private readonly performanceComparison = new PerformanceComparison();
+  private performanceBuild = '';
+  private measuringPerformance = false;
   private readonly energyTimeline = new EnergyTimeline();
 
   constructor(private readonly appearance: AppearancePreference) {}
@@ -91,6 +99,10 @@ export class SimulatorPreview implements vscode.Disposable {
           lastPosted = undefined;
           this.diagnostics = undefined;
           this.energyTimeline.reset();
+          if (this.measuringPerformance) {
+            this.measuringPerformance = false;
+            this.sendPerformance();
+          }
           this.sendDiagnostics();
         }
         this.sendStatus(status);
@@ -124,6 +136,14 @@ export class SimulatorPreview implements vscode.Disposable {
             },
           );
         }
+      },
+      undefined,
+      (result) => {
+        if (this.session !== session) return;
+        this.measuringPerformance = false;
+        if (result && this.performanceBuild)
+          this.performanceComparison.observe(this.performanceBuild, result);
+        this.sendPerformance();
       },
     );
     this.session = session;
@@ -159,7 +179,17 @@ export class SimulatorPreview implements vscode.Disposable {
       this.folder = undefined;
       this.latest = undefined;
       this.energyTimeline.reset();
+      this.measuringPerformance = false;
       void session.stop();
+    });
+  }
+
+  private sendPerformance(): void {
+    void this.panel?.webview.postMessage({
+      type: 'performance',
+      measuring: this.measuringPerformance,
+      latest: this.performanceComparison.latest,
+      previous: this.performanceComparison.previous,
     });
   }
 
@@ -247,13 +277,46 @@ export class SimulatorPreview implements vscode.Disposable {
     this.sendStatus('starting');
     try {
       const prepared = await this.prepare(preferred, token);
-      if (!prepared || token !== this.generation || !stillOpen(prepared.folder))
-        return;
+      if (!prepared) return;
       this.folder = prepared.folder;
       this.mode = mode;
+      if (
+        !(await this.preparePerformance(mode, prepared.plan.command, token)) ||
+        token !== this.generation
+      )
+        return;
       session.start(prepared.plan.command, prepared.plan.cwd, mode);
     } finally {
       if (token === this.generation) this.selecting = false;
+    }
+  }
+
+  private validGeneration(token: number): boolean {
+    return token === this.generation && !!this.folder && stillOpen(this.folder);
+  }
+
+  private async preparePerformance(
+    mode: BridgeMode,
+    command: string,
+    token: number,
+  ): Promise<boolean> {
+    if (!this.validGeneration(token)) return false;
+    if (mode !== 'performance') return true;
+    try {
+      const build = await buildFingerprint(command);
+      if (!this.validGeneration(token)) return false;
+      this.performanceBuild = build;
+      this.measuringPerformance = true;
+      this.sendPerformance();
+      return true;
+    } catch {
+      if (this.validGeneration(token)) {
+        this.sendStatus('error');
+        void vscode.window.showWarningMessage(
+          'Could not read the bridge executable for measurement. Rebuild the desktop bridge and retry.',
+        );
+      }
+      return false;
     }
   }
 
@@ -264,6 +327,7 @@ export class SimulatorPreview implements vscode.Disposable {
     });
     this.sendStatus(this.selecting ? 'starting' : session.state);
     this.sendDiagnostics();
+    this.sendPerformance();
     if (this.latest)
       void this.panel?.webview.postMessage({
         type: 'frame',
