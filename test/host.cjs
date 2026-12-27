@@ -243,12 +243,40 @@ async function verifyCapabilitiesBridge(BridgeSession, plan) {
   );
 }
 
+async function verifyPerformanceBridge(BridgeSession, plan) {
+  let result;
+  const session = new BridgeSession(
+    () => {},
+    () => {},
+    undefined,
+    (value) => {
+      result = value;
+    },
+  );
+  try {
+    session.start(plan.command, plan.cwd, 'performance');
+    const deadline = Date.now() + 5000;
+    while (!result && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(result, 'Expected complete native performance report');
+    assert.ok(result.peakKiB > 0, 'Host reports resident memory');
+    assert.equal(result.samples, 20);
+    assert.ok(result.responsesPerSecond > 0);
+    assert.ok(result.nativeRenderMs.p95 >= result.nativeRenderMs.p50);
+    assert.ok(result.keyboardMs.p95 >= result.keyboardMs.p50);
+    console.log('BSST-018 actual host benchmark:', JSON.stringify(result));
+  } finally {
+    await session.stop();
+  }
+}
+
 async function verifyOptionalLabs(BridgeSession, plan) {
   for (const [flag, verify] of [
     ['BSST_ENERGY_HOST', verifyEnergyBridge],
     ['BSST_STORAGE_HOST', verifyStorageBridge],
     ['BSST_RECOVERY_HOST', verifyRecoveryBridge],
     ['BSST_CAPABILITIES_HOST', verifyCapabilitiesBridge],
+    ['BSST_PERFORMANCE_HOST', verifyPerformanceBridge],
   ]) {
     if (process.env[flag] === '1') await verify(BridgeSession, plan);
   }

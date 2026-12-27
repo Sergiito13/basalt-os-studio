@@ -230,3 +230,27 @@ it('decodes native BSF6 states and rejects invalid or mixed protocol frames', ()
     new FrameReader().push(Buffer.concat([prefix, states, Buffer.alloc(1)])),
   ).toThrow('Oversized');
 });
+
+it('accepts a fragmented BSF7 trailer and rejects oversized and mixed data', () => {
+  const prefix = Buffer.concat([
+    Buffer.from([66, 83, 70, 55, 240, 0, 135, 0]),
+    Buffer.alloc(frameBytes + 168),
+  ]);
+  const trailer = Buffer.alloc(12);
+  const reader = new FrameReader();
+  expect(reader.push(prefix)).toBeUndefined();
+  expect(reader.push(trailer)).toHaveLength(86400);
+  expect(reader.diagnostics?.performance).toEqual({
+    renderUs: 0,
+    dispatchUs: 0,
+    peakKiB: 0,
+  });
+  expect(() => reader.push(packet())).toThrow('Unsupported');
+  expect(() =>
+    new FrameReader().push(Buffer.concat([prefix, trailer, Buffer.alloc(1)])),
+  ).toThrow('Oversized');
+  expect(previewAction({ type: 'startPerformance' })).toEqual({
+    type: 'startPerformance',
+  });
+  expect(previewAction({ type: 'startPerformance', code: 1 })).toBeUndefined();
+});
