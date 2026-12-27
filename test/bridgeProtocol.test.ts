@@ -43,6 +43,7 @@ it('validates message shapes and only accepts enumerated input', () => {
     'startRecoveryInterrupted',
     'startRecoveryCorrupt',
     'startRecoveryStable',
+    'startCapabilities',
   ])
     expect(previewAction({ type })).toEqual({ type });
   for (const code of [8, 9, 13, 27, 32, 126, 128, 134]) {
@@ -207,4 +208,25 @@ it('retains the BSF2 event vocabulary but exposes the four real supervisor event
       Buffer.concat([modern.subarray(0, 64808), diagnostic, Buffer.alloc(5)]),
     ),
   ).toThrow('Invalid event');
+});
+
+it('decodes native BSF6 states and rejects invalid or mixed protocol frames', () => {
+  const prefix = Buffer.concat([
+    Buffer.from([66, 83, 70, 54, 240, 0, 135, 0]),
+    Buffer.alloc(frameBytes + 168),
+  ]);
+  const states = Buffer.from([3, 5, 4, 0, 6, 6, 6]);
+  const reader = new FrameReader();
+  expect(reader.push(prefix)).toBeUndefined();
+  expect(reader.push(states)).toHaveLength(86400);
+  expect(reader.diagnostics?.capabilities).toEqual([...states]);
+  expect(() => reader.push(packet())).toThrow('Unsupported');
+  expect(() =>
+    new FrameReader().push(
+      Buffer.concat([prefix, Buffer.from([3, 5, 4, 7, 6, 6, 6])]),
+    ),
+  ).toThrow('Invalid');
+  expect(() =>
+    new FrameReader().push(Buffer.concat([prefix, states, Buffer.alloc(1)])),
+  ).toThrow('Oversized');
 });

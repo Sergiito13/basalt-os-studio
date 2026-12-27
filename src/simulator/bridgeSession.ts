@@ -16,6 +16,7 @@ export type BridgeMode =
   | 'hardware'
   | 'energy'
   | 'storage'
+  | 'capabilities'
   | 'recoveryInterrupted'
   | 'recoveryCorrupt'
   | 'recoveryStable';
@@ -35,6 +36,7 @@ export function spawnBridge(
     hardware: '--hardware-check',
     energy: '--energy-lab',
     storage: '--storage-lab',
+    capabilities: '--capabilities-lab',
     recoveryInterrupted: '--recovery-interrupted',
     recoveryCorrupt: '--recovery-corrupt',
     recoveryStable: '--recovery-stable',
@@ -208,7 +210,8 @@ export class BridgeSession {
     const snapshot = this.reader.diagnostics;
     return (
       (this.mode === 'energy') === Boolean(snapshot?.energy) &&
-      (this.mode === 'storage') === Boolean(snapshot?.storage)
+      (this.mode === 'storage') === Boolean(snapshot?.storage) &&
+      (this.mode === 'capabilities') === Boolean(snapshot?.capabilities)
     );
   }
 

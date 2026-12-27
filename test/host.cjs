@@ -201,11 +201,54 @@ async function verifyRecoveryBridge(BridgeSession, plan) {
   );
 }
 
+async function verifyCapabilitiesBridge(BridgeSession, plan) {
+  let latest;
+  let frame;
+  const session = new BridgeSession(
+    () => {},
+    (image, diagnostics) => {
+      frame = image;
+      latest = diagnostics;
+    },
+  );
+  const wait = async (predicate) => {
+    const deadline = Date.now() + 5000;
+    while (!predicate() && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(predicate(), 'Expected real capability frame');
+  };
+  try {
+    session.start(plan.command, plan.cwd, 'capabilities');
+    await wait(() => latest?.bootStep === 0 && latest.capabilities?.[2] === 3);
+    assert.deepEqual(latest.capabilities, [3, 3, 3, 0, 6, 6, 6]);
+    assert.equal(frame.length, 86400);
+    for (const [command, index, state] of [
+      [135, 2, 4],
+      [136, 2, 3],
+      [137, 1, 5],
+      [138, 1, 3],
+      [139, 0, 5],
+      [140, 0, 3],
+    ]) {
+      session.diagnostic(command);
+      await wait(() => latest.capabilities[index] === state);
+      if (command === 139)
+        assert.ok(Buffer.from(frame, 'base64').every((value) => value === 0));
+    }
+  } finally {
+    await session.stop();
+  }
+  console.log(
+    'Genuine BSF6 core capability fault and recovery observations verified.',
+  );
+}
+
 async function verifyOptionalLabs(BridgeSession, plan) {
   for (const [flag, verify] of [
     ['BSST_ENERGY_HOST', verifyEnergyBridge],
     ['BSST_STORAGE_HOST', verifyStorageBridge],
     ['BSST_RECOVERY_HOST', verifyRecoveryBridge],
+    ['BSST_CAPABILITIES_HOST', verifyCapabilitiesBridge],
   ]) {
     if (process.env[flag] === '1') await verify(BridgeSession, plan);
   }
