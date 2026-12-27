@@ -1,5 +1,9 @@
 import { appearances } from '../core/appearance';
-import { eventNames } from '../simulator/diagnostics';
+import {
+  capabilityLabels,
+  capabilityStates,
+  eventNames,
+} from '../simulator/diagnostics';
 import { energyStates } from '../simulator/energy';
 import { storageResults, storageStates } from '../simulator/storage';
 
@@ -118,6 +122,16 @@ const diagnosticEvents = document.getElementById('diagnostic-events');
 const diagnosticExport = document.getElementById('diagnostic-export');
 const diagnosticButtons = [...document.querySelectorAll('[data-diagnostic]')];
 const diagnosticNames = ${JSON.stringify(eventNames)};
+const capabilityStatus = document.getElementById('capability-status');
+const capabilityList = document.getElementById('capability-states');
+const capabilityLabels = ${JSON.stringify(capabilityLabels)};
+const capabilityStates = ${JSON.stringify(capabilityStates)};
+function showCapabilities(snapshot) {
+  if (!capabilityStatus || !capabilityList) return;
+  const states = snapshot?.capabilities;
+  capabilityStatus.textContent = states ? 'SIM — last observed by native core; Monitor samples live.' : 'Capabilities unavailable until the BSF6 bridge is running.';
+  capabilityList.textContent = states ? capabilityLabels.map((label, index) => label + ': ' + capabilityStates[states[index]]).join('\\n') : '';
+}
 function showDiagnostics(snapshot) {
   if (!diagnosticStatus || !diagnosticEvents || !diagnosticExport) return;
   const available = !!snapshot;
@@ -229,6 +243,7 @@ window.addEventListener('message', ({data}) => {
   if (data?.type === 'diagnostics') showEnergy(data.snapshot,data.timeline);
   if (data?.type === 'diagnostics') showStorage(data.snapshot);
   if (data?.type === 'diagnostics') showHardware(data.snapshot);
+  if (data?.type === 'diagnostics') showCapabilities(data.snapshot);
   if (data?.type === 'diagnostics') showDiagnostics(data.snapshot);
   if (data?.type === 'appearance') appearance(data.appearance);
   if (data?.type === 'status') state(data.status);

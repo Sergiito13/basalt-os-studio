@@ -7,3 +7,5 @@ Build with `npm run build`. Open the root in VS Code and use F5 with the extensi
 The npm version is pinned because npm 10 fails to resolve the current optional peer graph. VSCE 4.1.1 uses a narrowly scoped minimatch 11.0.21 override to avoid the affected versions. Remove the override only after the upstream dependency is fixed, the audit is clear and packaging tests pass.
 
 Recovery lab (BSST-016): in the embedded preview, stop the current session, expand **Recovery laboratory**, and choose Interrupted boot, Corrupted settings, or Watchdog after stable boot. Wait for the trace, then unlock the native screen with the public demo key. Use Fn+1 to restore safe preferences, or Fn+2 then OK to reset only the intentionally corrupted RAM record. Open the existing diagnostics/event journal for evidence. Restart repeats the same scenario. This is not hardware or NVS validation.
+
+BSST-017: the Diagnostics and peripheral laboratory launches the opt-in BSF6 bridge and shows all seven native capability states beside its existing fault/restore controls. The native Monitor samples observations; no physical diagnostics are implied. Older BSF versions remain unchanged.

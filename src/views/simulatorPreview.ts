@@ -30,6 +30,7 @@ const startModes = {
   startHardware: 'hardware',
   startEnergy: 'energy',
   startStorage: 'storage',
+  startCapabilities: 'capabilities',
   startRecoveryInterrupted: 'recoveryInterrupted',
   startRecoveryCorrupt: 'recoveryCorrupt',
   startRecoveryStable: 'recoveryStable',

@@ -1,5 +1,7 @@
 import { type Appearance, isAppearance } from '../core/appearance';
 import {
+  capabilitiesBytes,
+  decodeCapabilities,
   decodeDiagnostics,
   decodeHardware,
   diagnosticBytes,
@@ -26,12 +28,14 @@ const header2 = Buffer.from([66, 83, 70, 50, 240, 0, 135, 0]);
 const header3 = Buffer.from([66, 83, 70, 51, 240, 0, 135, 0]);
 const header4 = Buffer.from([66, 83, 70, 52, 240, 0, 135, 0]);
 const header5 = Buffer.from([66, 83, 70, 53, 240, 0, 135, 0]);
+const header6 = Buffer.from([66, 83, 70, 54, 240, 0, 135, 0]);
 const controlActions = [
   'ready',
   'start',
   'startHardware',
   'startEnergy',
   'startStorage',
+  'startCapabilities',
   'startRecoveryInterrupted',
   'startRecoveryCorrupt',
   'startRecoveryStable',
@@ -112,7 +116,7 @@ export class FrameReader {
     header.length +
       frameBytes +
       diagnosticBytes +
-      Math.max(hardwareBytes, energyBytes, storageBytes),
+      Math.max(hardwareBytes, energyBytes, storageBytes, capabilitiesBytes),
   );
   private used = 0;
   private version: number | undefined;
@@ -129,7 +133,9 @@ export class FrameReader {
             ? 4
             : prefix.equals(header5)
               ? 5
-              : 0;
+              : prefix.equals(header6)
+                ? 6
+                : 0;
     if (!version || (this.version !== undefined && this.version !== version))
       throw new Error('Unsupported simulator frame');
     this.version = version;
@@ -145,6 +151,13 @@ export class FrameReader {
       this.data.subarray(start, start + diagnosticBytes),
       version >= 3,
     );
+    if (version === 6)
+      return {
+        ...diagnostics,
+        capabilities: decodeCapabilities(
+          this.data.subarray(start + diagnosticBytes, length),
+        ),
+      };
     if (version === 5)
       return {
         ...diagnostics,
@@ -185,7 +198,9 @@ export class FrameReader {
           ? energyBytes
           : version === 5
             ? storageBytes
-            : 0);
+            : version === 6
+              ? capabilitiesBytes
+              : 0);
     if (this.used > length) throw new Error('Oversized simulator frame');
     if (this.used !== length) return undefined;
     this.diagnostics = this.decodeMetadata(version, length);

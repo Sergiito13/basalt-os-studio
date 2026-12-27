@@ -3,6 +3,32 @@ import { type StorageSnapshot } from './storage';
 
 export const diagnosticBytes = 168;
 export const hardwareBytes = 5;
+export const capabilitiesBytes = 7;
+export const capabilityLabels = [
+  'Display',
+  'Keyboard',
+  'microSD',
+  'Battery',
+  'Wi-Fi',
+  'Bluetooth',
+  'Audio',
+] as const;
+export const capabilityStates = [
+  'Not measured',
+  'Pending',
+  'Observed',
+  'Simulated',
+  'Unavailable',
+  'Failure observed',
+  'No driver',
+] as const;
+export function decodeCapabilities(bytes: Buffer): readonly number[] {
+  if (bytes.length !== capabilitiesBytes)
+    throw new Error('Invalid capabilities');
+  return Array.from(bytes, (state) =>
+    bounded(state, capabilityStates.length - 1),
+  );
+}
 export interface HardwareCheckSnapshot {
   readonly step: number;
   readonly pixels: number;
@@ -69,6 +95,7 @@ export const eventNames = [
 ] as const;
 export interface DiagnosticSnapshot {
   readonly hardware?: HardwareCheckSnapshot;
+  readonly capabilities?: readonly number[];
   readonly energy?: EnergySnapshot;
   readonly storage?: StorageSnapshot;
   readonly bootStep: number;

@@ -90,6 +90,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     wakeMs = { textContent: '' };
   const storageStart = button({ action: 'startStorage' });
   const recoveryStart = button({ action: 'startRecoveryInterrupted' });
+  const capabilityStart = button({ action: 'startCapabilities' });
+  const capabilityStatus = { textContent: '' },
+    capabilityList = { textContent: '' };
   const storageCapacity = button({ storage: '150' }),
     storageRemove = button({ storage: '151' }),
     storageInsert = button({ storage: '152' }),
@@ -105,6 +108,7 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
       energyStart,
       storageStart,
       recoveryStart,
+      capabilityStart,
     ],
     keys = [shift, fn, letter, down, one];
   const elements = new Map<string, unknown>([
@@ -116,6 +120,8 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['zoom-close', zoomClose],
     ['status', status],
     ['diagnostic-status', diagnosticStatus],
+    ['capability-status', capabilityStatus],
+    ['capability-states', capabilityList],
     ['diagnostic-events', diagnosticEvents],
     ['diagnostic-export', exportButton],
     ['hardware-status', hardwareStatus],
@@ -175,6 +181,9 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   expect(messages).toHaveBeenLastCalledWith({
     type: 'startRecoveryInterrupted',
   });
+  expect(capabilityStart.disabled).toBe(false);
+  trigger(capabilityStart, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'startCapabilities' });
   trigger(energyStart, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'startEnergy' });
   trigger(hardwareStart, 'click');
@@ -193,6 +202,17 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   emit({ type: 'diagnostics', snapshot });
   expect(fault.disabled).toBe(true);
   expect(diagnosticStatus.textContent).toContain('Boot step 2');
+  emit({
+    type: 'diagnostics',
+    snapshot: { ...snapshot, bootStep: 0, capabilities: [3, 5, 4, 0, 6, 6, 6] },
+  });
+  expect(capabilityStatus.textContent).toContain('native core');
+  expect(capabilityList.textContent).toContain('Keyboard: Failure observed');
+  expect(capabilityList.textContent).toContain('microSD: Unavailable');
+  expect(capabilityList.textContent).toContain('Battery: Not measured');
+  expect(capabilityList.textContent).toContain('Audio: No driver');
+  emit({ type: 'diagnostics' });
+  expect(capabilityList.textContent).toBe('');
   emit({
     type: 'diagnostics',
     snapshot: {

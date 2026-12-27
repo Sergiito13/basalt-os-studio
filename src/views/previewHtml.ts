@@ -226,7 +226,11 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 </div>
 <p class="notice" id="status" role="status">Stopped</p><p class="notice">Isolated RAM-only demo. Click the display for physical keyboard input. Click Fn or Aa to keep it pressed; click again to release. Fn + arrow labels for navigation; Fn+1/Fn+2 for help/palette. If locked, the public demo key is studio. No real PIN, device or host data is used.</p>
 <details class="zoom-panel" id="diagnostics">
-<summary>Diagnostics laboratory (RAM-only)</summary>
+<summary>Diagnostics and peripheral laboratory (RAM-only, BSST-017)</summary>
+<p>Start the capabilities lab to open the native Monitor capability screen. The six existing fault controls test the simulated adapters; the live LCD and seven last-observed core states show the results. Restore a lost keyboard or LCD with these controls. No physical hardware is touched.</p>
+<button type="button" data-action="startCapabilities">Start capabilities lab</button>
+<p id="capability-status" role="status">Capabilities unavailable until the BSF6 bridge is running.</p>
+<pre id="capability-states" aria-label="Last observed hardware capabilities"></pre>
 <p id="diagnostic-status" role="status">Unavailable until the diagnostics bridge is running.</p>
 <p>ESP32 RAM / flash: unavailable in host simulation. No hardware or host files are touched.</p>
 <div aria-label="Controlled simulated faults">
