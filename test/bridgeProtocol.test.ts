@@ -35,7 +35,15 @@ it('rejects invalid headers and oversize output', () => {
 });
 
 it('validates message shapes and only accepts enumerated input', () => {
-  for (const type of ['ready', 'start', 'stop', 'restart'])
+  for (const type of [
+    'ready',
+    'start',
+    'stop',
+    'restart',
+    'startRecoveryInterrupted',
+    'startRecoveryCorrupt',
+    'startRecoveryStable',
+  ])
     expect(previewAction({ type })).toEqual({ type });
   for (const code of [8, 9, 13, 27, 32, 126, 128, 134]) {
     expect(isKey(code)).toBe(true);

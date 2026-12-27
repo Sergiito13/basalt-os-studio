@@ -53,7 +53,7 @@ function state(value) {
   status.textContent = labels[value] || 'Unknown state';
   for (const button of controls) {
     const action = button.dataset.action;
-    button.disabled = (action === 'start' || action === 'startHardware' || action === 'startEnergy' || action === 'startStorage') ? value !== 'stopped' && value !== 'error'
+    button.disabled = action.startsWith('start') ? value !== 'stopped' && value !== 'error'
       : action === 'stop' ? value !== 'running' && value !== 'starting'
       : !running;
   }

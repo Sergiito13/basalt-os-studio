@@ -30,7 +30,14 @@ const startModes = {
   startHardware: 'hardware',
   startEnergy: 'energy',
   startStorage: 'storage',
+  startRecoveryInterrupted: 'recoveryInterrupted',
+  startRecoveryCorrupt: 'recoveryCorrupt',
+  startRecoveryStable: 'recoveryStable',
 } as const;
+
+function isStartMode(type: string): type is keyof typeof startModes {
+  return Object.hasOwn(startModes, type);
+}
 
 async function availableFolder(
   folder: vscode.WorkspaceFolder | undefined,
@@ -313,16 +320,15 @@ export class SimulatorPreview implements vscode.Disposable {
   private async handle(action: PreviewAction): Promise<void> {
     const session = this.session;
     if (!session) return;
+    if (isStartMode(action.type)) {
+      await this.start(undefined, startModes[action.type]);
+      return;
+    }
     switch (action.type) {
       case 'ready':
         this.resync(session);
         break;
-      case 'start':
-      case 'startHardware':
-      case 'startEnergy':
-      case 'startStorage':
-        await this.start(undefined, startModes[action.type]);
-        break;
+
       case 'stop':
         await this.stop(session);
         break;

@@ -157,6 +157,60 @@ async function verifyStorageBridge(BridgeSession, plan) {
   );
 }
 
+async function verifyRecoveryBridge(BridgeSession, plan) {
+  for (const [mode, expected] of [
+    ['recoveryInterrupted', 29],
+    ['recoveryCorrupt', 8],
+    ['recoveryStable', 3],
+  ]) {
+    let latest;
+    let lastFrame;
+    const session = new BridgeSession(
+      () => {},
+      (frame, diagnostics) => {
+        lastFrame = frame;
+        latest = diagnostics;
+      },
+    );
+    const wait = async (predicate) => {
+      const deadline = Date.now() + 5000;
+      while (!predicate() && Date.now() < deadline)
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      assert.ok(predicate(), 'Expected real recovery frame');
+    };
+    try {
+      session.start(plan.command, plan.cwd, mode);
+      await wait(() => latest?.bootStep === 0);
+      assert.equal(lastFrame.length, 86400);
+      assert.ok(latest.events.some(({ code }) => code === expected));
+      assert.equal(
+        latest.events.some(({ code }) => code === 29),
+        mode === 'recoveryInterrupted',
+      );
+      if (mode === 'recoveryInterrupted') {
+        for (const code of Buffer.from('studio\r')) session.key(code);
+        session.key(132);
+        await wait(() => latest.events.some(({ code }) => code === 30));
+      }
+    } finally {
+      await session.stop();
+    }
+  }
+  console.log(
+    'Genuine BSST-016 recovery modes and native restoration verified.',
+  );
+}
+
+async function verifyOptionalLabs(BridgeSession, plan) {
+  for (const [flag, verify] of [
+    ['BSST_ENERGY_HOST', verifyEnergyBridge],
+    ['BSST_STORAGE_HOST', verifyStorageBridge],
+    ['BSST_RECOVERY_HOST', verifyRecoveryBridge],
+  ]) {
+    if (process.env[flag] === '1') await verify(BridgeSession, plan);
+  }
+}
+
 async function verifyBridgeRoot(bridgeRoot) {
   if (!bridgeRoot) return;
   const { planSimulator } = require('../dist/simulator/desktopSimulator.js');
@@ -207,10 +261,7 @@ async function verifyBridgeRoot(bridgeRoot) {
     await session.stop();
   }
   console.log('Genuine desktop bridge frame, input and restart verified.');
-  if (process.env.BSST_ENERGY_HOST === '1')
-    await verifyEnergyBridge(BridgeSession, plan);
-  if (process.env.BSST_STORAGE_HOST === '1')
-    await verifyStorageBridge(BridgeSession, plan);
+  await verifyOptionalLabs(BridgeSession, plan);
 }
 
 exports.run = async function () {

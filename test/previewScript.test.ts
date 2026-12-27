@@ -89,6 +89,7 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     energyTimeline = { textContent: '' },
     wakeMs = { textContent: '' };
   const storageStart = button({ action: 'startStorage' });
+  const recoveryStart = button({ action: 'startRecoveryInterrupted' });
   const storageCapacity = button({ storage: '150' }),
     storageRemove = button({ storage: '151' }),
     storageInsert = button({ storage: '152' }),
@@ -103,6 +104,7 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
       hardwareStart,
       energyStart,
       storageStart,
+      recoveryStart,
     ],
     keys = [shift, fn, letter, down, one];
   const elements = new Map<string, unknown>([
@@ -168,6 +170,11 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   expect(storageStart.disabled).toBe(false);
   trigger(storageStart, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'startStorage' });
+  expect(recoveryStart.disabled).toBe(false);
+  trigger(recoveryStart, 'click');
+  expect(messages).toHaveBeenLastCalledWith({
+    type: 'startRecoveryInterrupted',
+  });
   trigger(energyStart, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'startEnergy' });
   trigger(hardwareStart, 'click');

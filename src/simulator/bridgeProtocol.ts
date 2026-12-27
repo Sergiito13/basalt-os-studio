@@ -26,18 +26,23 @@ const header2 = Buffer.from([66, 83, 70, 50, 240, 0, 135, 0]);
 const header3 = Buffer.from([66, 83, 70, 51, 240, 0, 135, 0]);
 const header4 = Buffer.from([66, 83, 70, 52, 240, 0, 135, 0]);
 const header5 = Buffer.from([66, 83, 70, 53, 240, 0, 135, 0]);
+const controlActions = [
+  'ready',
+  'start',
+  'startHardware',
+  'startEnergy',
+  'startStorage',
+  'startRecoveryInterrupted',
+  'startRecoveryCorrupt',
+  'startRecoveryStable',
+  'stop',
+  'restart',
+  'exportDiagnostics',
+] as const;
+type ControlAction = (typeof controlActions)[number];
+
 export type PreviewAction =
-  | {
-      type:
-        | 'ready'
-        | 'start'
-        | 'startHardware'
-        | 'startEnergy'
-        | 'startStorage'
-        | 'stop'
-        | 'restart'
-        | 'exportDiagnostics';
-    }
+  | { type: ControlAction }
   | { type: 'key'; code: number }
   | { type: 'diagnostic'; code: DiagnosticCommand }
   | { type: 'energy'; code: EnergyCommand }
@@ -54,29 +59,9 @@ export function isKey(code: unknown): code is number {
   );
 }
 
-function control(
-  type: unknown,
-): type is
-  | 'ready'
-  | 'start'
-  | 'startHardware'
-  | 'startEnergy'
-  | 'startStorage'
-  | 'stop'
-  | 'restart'
-  | 'exportDiagnostics' {
-  return (
-    type === 'ready' ||
-    type === 'start' ||
-    type === 'startHardware' ||
-    type === 'startEnergy' ||
-    type === 'startStorage' ||
-    type === 'stop' ||
-    type === 'restart' ||
-    type === 'exportDiagnostics'
-  );
+function control(type: unknown): type is ControlAction {
+  return controlActions.some((action) => action === type);
 }
-
 function appearanceAction(value: object): PreviewAction | undefined {
   return Object.keys(value).length === 2 &&
     'appearance' in value &&

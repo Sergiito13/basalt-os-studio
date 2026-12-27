@@ -11,7 +11,14 @@ import { isStorageCommand, type StorageCommand } from './storage';
 
 export type BridgeStatus =
   'stopped' | 'starting' | 'running' | 'stopping' | 'error';
-export type BridgeMode = 'diagnostics' | 'hardware' | 'energy' | 'storage';
+export type BridgeMode =
+  | 'diagnostics'
+  | 'hardware'
+  | 'energy'
+  | 'storage'
+  | 'recoveryInterrupted'
+  | 'recoveryCorrupt'
+  | 'recoveryStable';
 type Launch = (
   command: string,
   cwd: string,
@@ -28,6 +35,9 @@ export function spawnBridge(
     hardware: '--hardware-check',
     energy: '--energy-lab',
     storage: '--storage-lab',
+    recoveryInterrupted: '--recovery-interrupted',
+    recoveryCorrupt: '--recovery-corrupt',
+    recoveryStable: '--recovery-stable',
   } as const;
   return spawn(command, [args[mode]], {
     cwd,
