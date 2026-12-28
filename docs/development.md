@@ -11,3 +11,5 @@ Recovery lab (BSST-016): in the embedded preview, stop the current session, expa
 BSST-017: the Diagnostics and peripheral laboratory launches the opt-in BSF6 bridge and shows all seven native capability states beside its existing fault/restore controls. The native Monitor samples observations; no physical diagnostics are implied. Older BSF versions remain unchanged.
 
 BSST-019: in Studio DEVICE choose First connection setup and a firmware profile. See [first connection setup](setup-wizard.md) for read-only preflight, historical evidence and pending physical validation.
+
+BSST-021: DEVICE → Physical validation lab records only manual, bounded observations; export is an explicit new local text file. See [physical validation lab](physical-validation-lab.md) for safe checks and limitations.
