@@ -6,8 +6,9 @@ import { runTests } from '@vscode/test-electron';
 
 const simulate = process.argv.includes('--simulator');
 const buildCenter = process.argv.includes('--build-center');
+const setup = process.argv.includes('--setup');
 const fixture =
-  simulate || buildCenter
+  simulate || buildCenter || setup
     ? await mkdtemp(join(tmpdir(), 'basalt-task-host-'))
     : undefined;
 try {
@@ -51,6 +52,7 @@ try {
     extensionTestsEnv: {
       ...(fixture && simulate ? { BSST_TASK_HOST_FIXTURE: fixture } : {}),
       ...(fixture && buildCenter ? { BSST_BUILD_HOST_FIXTURE: fixture } : {}),
+      ...(fixture && setup ? { BSST_SETUP_HOST: '1' } : {}),
       ...(process.env.BSST_PERFORMANCE_HOST === '1'
         ? { BSST_PERFORMANCE_HOST: '1' }
         : {}),

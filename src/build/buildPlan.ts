@@ -64,12 +64,13 @@ export function imageId(value: string): string | undefined {
 
 export async function inspectCachedImage(
   host: string,
+  executable = 'docker',
 ): Promise<string | undefined> {
   if (host !== localDockerHost('win32') && host !== localDockerHost('linux'))
     return undefined;
   try {
     const { stdout } = await execute(
-      'docker',
+      executable,
       ['--host', host, 'image', 'inspect', '--format', '{{.Id}}', idfImage],
       {
         timeout: 5000,
@@ -88,10 +89,10 @@ function mountSafe(path: string): boolean {
   return !/[,\r\n"]/.test(path);
 }
 
-async function fixedPath(
+export async function fixedPathStatus(
   root: string,
   parts: readonly string[],
-): Promise<boolean> {
+): Promise<'present' | 'missing' | 'unavailable'> {
   try {
     let path = root;
     for (const [index, part] of parts.entries()) {
@@ -101,14 +102,24 @@ async function fixedPath(
         entry.isSymbolicLink() ||
         (index === parts.length - 1 ? !entry.isFile() : !entry.isDirectory())
       )
-        return false;
+        return 'unavailable';
     }
-    return relative(root, await realpath(path)) === join(...parts);
-  } catch {
-    return false;
+    return relative(root, await realpath(path)) === join(...parts)
+      ? 'present'
+      : 'unavailable';
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+      ? 'missing'
+      : 'unavailable';
   }
 }
 
+async function fixedPath(
+  root: string,
+  parts: readonly string[],
+): Promise<boolean> {
+  return (await fixedPathStatus(root, parts)) === 'present';
+}
 async function newResult(): Promise<string> {
   return mkdtemp(join(await realpath(tmpdir()), 'basalt-studio-result-'));
 }

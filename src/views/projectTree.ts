@@ -89,6 +89,7 @@ export class ProjectTree
         return buildTreeItems(this.buildRecords(), this.history());
       case 'studio-device':
         return [
+          entry('First connection setup', 'checklist', studioIds.setupWizard),
           entry('USB serial: ' + this.deviceStatus(), 'info'),
           entry(
             'Connect USB serial (read-only)',
