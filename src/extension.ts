@@ -7,6 +7,7 @@ import { firmwareProfiles } from './core/buildTypes';
 import { studioIds } from './core/studioIds';
 import { SerialMonitor } from './serial/serialMonitor';
 import { registerSimulatorCommands } from './simulator/simulatorCommands';
+import { PhysicalLab } from './views/physicalLab';
 import { ProjectTree } from './views/projectTree';
 import { SetupWizard } from './views/setupWizard';
 import { SimulatorPreview } from './views/simulatorPreview';
@@ -52,6 +53,7 @@ export function activate(
   );
   const serial = new SerialMonitor(() => tree.refresh());
   const setup = new SetupWizard(history, () => serial.status);
+  const physical = new PhysicalLab(history);
   context.subscriptions.push(
     tree,
     vscode.window.createTreeView(studioIds.projects, {
@@ -63,6 +65,7 @@ export function activate(
       preview.workspaceChanged();
       center.workspaceChanged();
       setup.workspaceChanged();
+      physical.workspaceChanged();
     }),
     ...registerSimulatorCommands((folder) => preview.usesProject(folder)),
     center,
@@ -71,6 +74,8 @@ export function activate(
     ...serial.commands(),
     setup,
     setup.command(),
+    physical,
+    physical.command(),
     preview,
     vscode.commands.registerCommand(studioIds.previewSimulator, () =>
       preview.open(),

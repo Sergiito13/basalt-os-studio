@@ -75,6 +75,8 @@ export function editorApi() {
       }),
       showWarningMessage: vi.fn(),
       showErrorMessage: vi.fn(),
+      showInformationMessage: vi.fn(),
+      showSaveDialog: vi.fn(),
       showQuickPick: vi.fn(),
     },
     ProcessExecution: class {

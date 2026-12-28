@@ -166,6 +166,12 @@
         "icon": "$(checklist)"
       },
       {
+        "title": "Physical validation lab",
+        "command": "basaltStudio.device.physicalLab",
+        "category": "BasaltOS Studio",
+        "icon": "$(beaker)"
+      },
+      {
         "title": "Configure/build Cardputer ADV firmware",
         "command": "basaltStudio.firmware.build",
         "category": "BasaltOS Studio",

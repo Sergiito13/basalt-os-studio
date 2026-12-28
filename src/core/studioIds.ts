@@ -13,6 +13,7 @@ export const studioIds = {
   runHostTests: 'basaltStudio.tests.runHost',
   previewSimulator: 'basaltStudio.simulator.preview',
   setupWizard: 'basaltStudio.device.setup',
+  physicalLab: 'basaltStudio.device.physicalLab',
   connectSerial: 'basaltStudio.serial.connect',
   disconnectSerial: 'basaltStudio.serial.disconnect',
 } as const;

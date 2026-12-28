@@ -1,16 +1,8 @@
 import type { HistoryEntry } from '../build/firmwareHistory';
 import { type Artifact, artifactParts } from '../setup/artifact';
 import type { Preflight } from '../setup/preflight';
+import { escapeHtml as escape } from './htmlEscape';
 
-function escape(text: string): string {
-  return text.replace(
-    /[&<>"']/g,
-    (ch) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-        ch
-      ] ?? '',
-  );
-}
 function row(name: string, state: string, detail: string): string {
   return (
     '<li><strong>' +

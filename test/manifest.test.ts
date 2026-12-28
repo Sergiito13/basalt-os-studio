@@ -32,6 +32,7 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
         { command: studioIds.previewSimulator },
         { command: studioIds.buildBridge },
         { command: studioIds.setupWizard },
+        { command: studioIds.physicalLab },
         { command: studioIds.buildFirmware },
         { command: studioIds.cancelFirmware },
         { command: studioIds.clearFirmwareHistory },

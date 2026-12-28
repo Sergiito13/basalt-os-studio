@@ -90,6 +90,7 @@ export class ProjectTree
       case 'studio-device':
         return [
           entry('First connection setup', 'checklist', studioIds.setupWizard),
+          entry('Physical validation lab', 'beaker', studioIds.physicalLab),
           entry('USB serial: ' + this.deviceStatus(), 'info'),
           entry(
             'Connect USB serial (read-only)',

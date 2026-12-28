@@ -1,0 +1,265 @@
+import type { HistoryEntry } from '../build/firmwareHistory';
+import type { FirmwareProfile } from '../core/buildTypes';
+
+export const definitions = [
+  {
+    id: 'boot',
+    title: 'Boot and lock',
+    procedure:
+      'After an independently authorized installation, observe startup diagnostics and normal lock/unlock. Do not record any key or PIN.',
+    pass: 'Startup completed; normal lock/unlock observed.',
+    fail: [
+      'Startup did not complete.',
+      'Expected lock/unlock behavior did not complete.',
+    ],
+  },
+  {
+    id: 'display',
+    title: 'LCD and backlight',
+    procedure:
+      'Use the existing on-device display self-check. Observe the color screens, legibility and backlight manually.',
+    pass: 'All displayed test colors and legibility observed.',
+    fail: [
+      'Visible missing pixels, lines or incorrect color.',
+      'Display/backlight unavailable or unstable.',
+    ],
+  },
+  {
+    id: 'keyboard',
+    title: 'Keyboard',
+    procedure:
+      'Use the on-device keyboard self-check and normal navigation. Observe the four directions and expected input without storing typed content.',
+    pass: 'Direction keys and expected input observed.',
+    fail: [
+      'One or more direction keys did not respond.',
+      'Input was repeated, missing or incorrect.',
+    ],
+  },
+  {
+    id: 'battery',
+    title: 'Battery reading',
+    procedure:
+      'Observe the existing Monitor reading if available. A voltage or percentage display does not establish health, charging state or capacity.',
+    pass: 'Battery reading appeared and was legible.',
+    fail: [
+      'Battery reading absent despite an available driver.',
+      'Displayed reading appeared invalid or unstable.',
+    ],
+  },
+  {
+    id: 'storage',
+    title: 'microSD read-only',
+    procedure:
+      'With an independently prepared disposable test card, observe mount status and read a non-private test file. Do not change files or eject while busy.',
+    pass: 'Mount and read-only test-file access observed.',
+    fail: ['Test card failed to mount.', 'Read-only test-file access failed.'],
+  },
+  {
+    id: 'wifi',
+    title: 'Wi-Fi capability',
+    procedure:
+      'Review the existing local capability/status display. Do not scan networks, join a network or record identifiers.',
+    pass: 'Expected supported capability/status observed locally.',
+    fail: [
+      'Supported capability reported a failure.',
+      'Expected supported status did not appear.',
+    ],
+  },
+  {
+    id: 'bluetooth',
+    title: 'Bluetooth capability',
+    procedure:
+      'Review the existing local capability display if a driver is supported. Do not scan, pair or connect devices through this checklist.',
+    pass: 'Expected supported capability/status observed locally.',
+    fail: [
+      'Supported capability reported a failure.',
+      'Expected supported status did not appear.',
+    ],
+  },
+  {
+    id: 'audio',
+    title: 'Audio capability',
+    procedure:
+      'Review the existing local capability display. If a reviewed local audio test exists, observe it manually at a safe volume.',
+    pass: 'Expected supported capability and local audio observed.',
+    fail: [
+      'Supported capability reported a failure.',
+      'Reviewed local audio test did not behave as expected.',
+    ],
+  },
+] as const;
+
+export type CheckId = (typeof definitions)[number]['id'];
+type Definition = (typeof definitions)[number];
+export type PhysicalStatus =
+  'pending' | 'physical-pass' | 'physical-fail' | 'simulated' | 'unavailable';
+export const statusLabels: Record<PhysicalStatus, string> = {
+  pending: 'Pending',
+  'physical-pass': 'Physical pass (manual)',
+  'physical-fail': 'Physical fail (manual)',
+  simulated: 'Simulation only',
+  unavailable: 'Unavailable',
+};
+export interface Observation {
+  readonly id: string;
+  readonly status: PhysicalStatus;
+  readonly note: string;
+}
+
+export function observations(check: Definition): readonly Observation[] {
+  return [
+    { id: 'pending', status: 'pending', note: 'Not evaluated.' },
+    { id: 'physical-pass', status: 'physical-pass', note: check.pass },
+    ...check.fail.map((note, index): Observation => ({
+      id: 'physical-fail-' + (index + 1),
+      status: 'physical-fail',
+      note,
+    })),
+    {
+      id: 'simulated',
+      status: 'simulated',
+      note: 'Simulator observation only; no physical evidence.',
+    },
+    {
+      id: 'no-board',
+      status: 'unavailable',
+      note: 'Physical board or test medium unavailable.',
+    },
+    {
+      id: 'no-driver',
+      status: 'unavailable',
+      note: 'Required capability/driver unavailable or unsupported.',
+    },
+    {
+      id: 'not-tested',
+      status: 'unavailable',
+      note: 'No safe or approved physical procedure available.',
+    },
+  ];
+}
+function findDefinition(id: unknown): Definition | undefined {
+  return definitions.find((definition) => definition.id === id);
+}
+
+export type LabAction =
+  | { type: 'ready' | 'reset' | 'export' }
+  | { type: 'record'; check: CheckId; observation: string };
+
+function recordAction(row: Record<string, unknown>): LabAction | undefined {
+  if (
+    Object.keys(row).length !== 3 ||
+    row.type !== 'record' ||
+    !Object.hasOwn(row, 'check') ||
+    !Object.hasOwn(row, 'observation')
+  )
+    return undefined;
+  const check = findDefinition(row.check);
+  const option =
+    check && observations(check).find(({ id }) => id === row.observation);
+  return check && option
+    ? { type: 'record', check: check.id, observation: option.id }
+    : undefined;
+}
+
+/** Strict webview boundary: only fixed evidence choices, never arbitrary text. */
+export function labAction(value: unknown): LabAction | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return undefined;
+  const row = value as Record<string, unknown>;
+  if (!Object.hasOwn(row, 'type')) return undefined;
+  if (
+    Object.keys(row).length === 1 &&
+    (row.type === 'ready' || row.type === 'reset' || row.type === 'export')
+  )
+    return { type: row.type };
+  return recordAction(row);
+}
+export interface ResultRow extends Observation {
+  check: CheckId;
+  title: string;
+}
+export interface LabSnapshot {
+  profile: FirmwareProfile;
+  rows: readonly ResultRow[];
+  counts: Record<PhysicalStatus, number>;
+}
+
+export class PhysicalRun {
+  private readonly results = new Map<CheckId, Observation>();
+  constructor(
+    readonly profile: FirmwareProfile,
+    readonly latest?: HistoryEntry,
+  ) {}
+
+  record(checkId: CheckId, observation: string): boolean {
+    const check = findDefinition(checkId);
+    const option =
+      check && observations(check).find(({ id }) => id === observation);
+    if (!check || !option) return false;
+    this.results.set(check.id, option);
+    return true;
+  }
+  reset(): void {
+    this.results.clear();
+  }
+  snapshot(): LabSnapshot {
+    const counts: LabSnapshot['counts'] = {
+      pending: 0,
+      'physical-pass': 0,
+      'physical-fail': 0,
+      simulated: 0,
+      unavailable: 0,
+    };
+    const rows = definitions.map((check): ResultRow => {
+      const current = this.results.get(check.id) ?? {
+        id: 'pending',
+        status: 'pending',
+        note: 'Not evaluated.',
+      };
+      counts[current.status]++;
+      return { check: check.id, title: check.title, ...current };
+    });
+    return { profile: this.profile, rows, counts };
+  }
+}
+
+/** History is build evidence only, not a physical result or source provenance. */
+export function historicalEvidence(latest?: HistoryEntry): string {
+  if (!latest)
+    return 'No completed build attempt for the chosen profile (N/D).';
+  const base =
+    'Past build: ' +
+    latest.status +
+    ' on ' +
+    new Date(latest.time).toISOString() +
+    '.';
+  if (!latest.firmware) return base + ' Flash reserve N/D.';
+  const { remaining, minimum } = latest.firmware;
+  return (
+    base + ' Flash reserve ' + remaining + ' B (minimum ' + minimum + ' B).'
+  );
+}
+
+export function exportText(run: PhysicalRun): string {
+  const snapshot = run.snapshot();
+  return [
+    'BasaltOS Studio | Cardputer ADV physical validation | format v1',
+    'Selected firmware profile: ' + snapshot.profile,
+    'Manual operator record only. Studio did not query hardware, serial ports or firmware.',
+    'Build history (not linked to the board or binary): ' +
+      historicalEvidence(run.latest),
+    '',
+    'Results (simulation and unavailable are never physical passes):',
+    ...Object.entries(snapshot.counts).map(
+      ([status, count]) =>
+        statusLabels[status as PhysicalStatus] + ': ' + count,
+    ),
+    '',
+    ...snapshot.rows.map(
+      (row) => row.title + ' | ' + statusLabels[row.status] + ' | ' + row.note,
+    ),
+    '',
+    'No device identifiers, private paths, typed contents, credentials or automated measurements are included.',
+    '',
+  ].join('\n');
+}
