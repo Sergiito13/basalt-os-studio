@@ -8,6 +8,7 @@ import { studioIds } from './core/studioIds';
 import { SerialMonitor } from './serial/serialMonitor';
 import { registerSimulatorCommands } from './simulator/simulatorCommands';
 import { ProjectTree } from './views/projectTree';
+import { SetupWizard } from './views/setupWizard';
 import { SimulatorPreview } from './views/simulatorPreview';
 import { readLocalMarker } from './workspace/localMarkers';
 import { detectProject } from './workspace/projectDetection';
@@ -50,6 +51,7 @@ export function activate(
     history,
   );
   const serial = new SerialMonitor(() => tree.refresh());
+  const setup = new SetupWizard(history, () => serial.status);
   context.subscriptions.push(
     tree,
     vscode.window.createTreeView(studioIds.projects, {
@@ -60,12 +62,15 @@ export function activate(
       tree.refresh();
       preview.workspaceChanged();
       center.workspaceChanged();
+      setup.workspaceChanged();
     }),
     ...registerSimulatorCommands((folder) => preview.usesProject(folder)),
     center,
     ...center.commands(),
     serial,
     ...serial.commands(),
+    setup,
+    setup.command(),
     preview,
     vscode.commands.registerCommand(studioIds.previewSimulator, () =>
       preview.open(),

@@ -160,6 +160,12 @@
         "icon": "$(gear)"
       },
       {
+        "title": "First connection setup",
+        "command": "basaltStudio.device.setup",
+        "category": "BasaltOS Studio",
+        "icon": "$(checklist)"
+      },
+      {
         "title": "Configure/build Cardputer ADV firmware",
         "command": "basaltStudio.firmware.build",
         "category": "BasaltOS Studio",

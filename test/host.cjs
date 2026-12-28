@@ -335,6 +335,42 @@ async function verifyBridgeRoot(bridgeRoot) {
   await verifyOptionalLabs(BridgeSession, plan);
 }
 
+async function verifySetupPanel() {
+  const { SetupWizard } = require('../dist/views/setupWizard.js');
+  const { FirmwareHistory } = require('../dist/build/firmwareHistory.js');
+  const wizard = new SetupWizard(
+    new FirmwareHistory(),
+    () => 'Disconnected',
+    undefined,
+    () => Promise.resolve('interactive'),
+  );
+  const tabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter(
+        (tab) =>
+          tab.label === 'Cardputer ADV setup' &&
+          tab.input instanceof vscode.TabInputWebview,
+      );
+  try {
+    await wizard.open();
+    await wizard.open();
+    const deadline = Date.now() + 5000;
+    while (!tabs().length && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(
+      tabs().length,
+      1,
+      'Expected one real first-connection webview',
+    );
+    await vscode.window.tabGroups.close(tabs());
+    console.log(
+      'BSST-019 actual VS Code setup panel opened, reused and closed.',
+    );
+  } finally {
+    wizard.dispose();
+  }
+}
 exports.run = async function () {
   const extension = vscode.extensions.getExtension(
     'Sergiito13.basalt-os-studio',
@@ -363,6 +399,7 @@ exports.run = async function () {
       'Simulator command not registered',
     );
   }
+  assert.ok(commands.includes('basaltStudio.device.setup'));
   assert.ok(commands.includes('basaltStudio.simulator.preview'));
   assert.ok(commands.includes('basaltStudio.simulator.buildBridge'));
   for (const id of ['firmware.build', 'tests.buildHost', 'tests.runHost'])
@@ -409,6 +446,7 @@ exports.run = async function () {
       center.dispose();
     }
   }
+  if (process.env.BSST_SETUP_HOST === '1') await verifySetupPanel();
   await verifyBridgeRoot(process.env.BSST_BRIDGE_HOST_ROOT);
   const previewTabs = () =>
     vscode.window.tabGroups.all
