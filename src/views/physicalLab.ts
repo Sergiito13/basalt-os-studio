@@ -1,0 +1,176 @@
+import { randomBytes } from 'node:crypto';
+
+import * as vscode from 'vscode';
+
+import type { FirmwareHistory } from '../build/firmwareHistory';
+import {
+  type FirmwareProfile,
+  firmwareProfiles,
+  isFirmwareProfile,
+} from '../core/buildTypes';
+import { studioIds } from '../core/studioIds';
+import { exportText, labAction, PhysicalRun } from '../physical/checklist';
+import { savePhysicalReport } from '../physical/exportReport';
+import {
+  recognized,
+  selectProject,
+  stillOpen,
+} from '../simulator/simulatorCommands';
+import { physicalLabHtml, stateMessage } from './physicalLabHtml';
+
+interface Session {
+  readonly folder: vscode.WorkspaceFolder;
+  readonly run: PhysicalRun;
+  readonly panel: vscode.WebviewPanel;
+  busy: boolean;
+}
+
+/** One transient manual record; nothing is inferred from simulator or serial data. */
+export class PhysicalLab implements vscode.Disposable {
+  private session: Session | undefined;
+  private selecting = false;
+  private disposed = false;
+
+  constructor(
+    private readonly history: FirmwareHistory,
+    private readonly pick: () => PromiseLike<string | undefined> = () =>
+      vscode.window.showQuickPick([...firmwareProfiles], {
+        placeHolder: 'Choose installed/intended firmware profile (manual)',
+      }),
+    private readonly save = savePhysicalReport,
+  ) {}
+
+  command(): vscode.Disposable {
+    return vscode.commands.registerCommand(studioIds.physicalLab, () =>
+      this.open(),
+    );
+  }
+
+  async open(): Promise<void> {
+    if (!vscode.workspace.isTrusted || this.selecting || this.disposed) return;
+    if (this.session && this.allowed(this.session)) {
+      this.session.panel.reveal();
+      return;
+    }
+    this.selecting = true;
+    try {
+      const folder = await selectProject();
+      if (!folder || !stillOpen(folder)) return;
+      const profile = await this.pick();
+      if (isFirmwareProfile(profile)) await this.create(folder, profile);
+    } catch {
+      this.warn();
+    } finally {
+      this.selecting = false;
+    }
+  }
+
+  private async create(
+    folder: vscode.WorkspaceFolder,
+    profile: FirmwareProfile,
+  ): Promise<void> {
+    if (this.disposed || !stillOpen(folder) || !(await recognized(folder)))
+      return;
+    if (this.disposed || !stillOpen(folder)) return;
+    this.session?.panel.dispose();
+    const run = new PhysicalRun(
+      profile,
+      this.history.list(folder.uri.toString(), profile)[0],
+    );
+    const panel = vscode.window.createWebviewPanel(
+      'basaltStudio.physicalLab',
+      'Cardputer ADV physical validation',
+      vscode.ViewColumn.One,
+      { enableScripts: true, localResourceRoots: [] },
+    );
+    const session: Session = { folder, run, panel, busy: false };
+    this.session = session;
+    panel.webview.html = physicalLabHtml(randomBytes(16).toString('hex'), run);
+    const listener = panel.webview.onDidReceiveMessage((value: unknown) => {
+      void this.handle(session, value).catch(() => this.warn());
+    });
+    panel.onDidDispose(() => {
+      listener.dispose();
+      if (this.session === session) this.session = undefined;
+    });
+  }
+
+  private allowed(session: Session): boolean {
+    return (
+      !this.disposed && this.session === session && stillOpen(session.folder)
+    );
+  }
+
+  private warn(): void {
+    void vscode.window.showWarningMessage(
+      'Physical checklist action unavailable. No device action was performed.',
+    );
+  }
+
+  private async send(session: Session): Promise<void> {
+    if (this.allowed(session))
+      await session.panel.webview.postMessage(stateMessage(session.run));
+  }
+
+  private async handle(session: Session, value: unknown): Promise<void> {
+    const action = labAction(value);
+    if (!action || !this.allowed(session) || session.busy) return;
+    if (action.type === 'record') {
+      session.run.record(action.check, action.observation);
+      await this.send(session);
+      return;
+    }
+    if (action.type === 'ready') {
+      await this.send(session);
+      return;
+    }
+    session.busy = true;
+    try {
+      if (action.type === 'reset') await this.reset(session);
+      if (action.type === 'export') await this.export(session);
+    } finally {
+      session.busy = false;
+      await this.send(session);
+    }
+  }
+
+  private async reset(session: Session): Promise<void> {
+    const chosen = await vscode.window.showWarningMessage(
+      'Clear all manual observations in this checklist?',
+      { modal: true },
+      { title: 'Reset checklist' },
+    );
+    if (chosen?.title === 'Reset checklist' && this.allowed(session))
+      session.run.reset();
+  }
+
+  private async export(session: Session): Promise<void> {
+    const content = exportText(session.run);
+    const target = await vscode.window.showSaveDialog({
+      saveLabel: 'Export local physical validation report',
+      filters: { 'Text report': ['txt'] },
+      title: 'Save a new text report (no overwrite)',
+    });
+    if (!target || !this.allowed(session)) return;
+    if (
+      target.scheme !== 'file' ||
+      !(await this.save(target.fsPath, content, () => this.allowed(session)))
+    ) {
+      this.warn();
+      return;
+    }
+    if (this.allowed(session))
+      void vscode.window.showInformationMessage(
+        'Physical validation report saved locally.',
+      );
+  }
+
+  workspaceChanged(): void {
+    this.session?.panel.dispose();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.workspaceChanged();
+  }
+}

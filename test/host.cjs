@@ -371,6 +371,43 @@ async function verifySetupPanel() {
     wizard.dispose();
   }
 }
+async function verifyPhysicalPanel() {
+  const { PhysicalLab } = require('../dist/views/physicalLab.js');
+  const { FirmwareHistory } = require('../dist/build/firmwareHistory.js');
+  const lab = new PhysicalLab(new FirmwareHistory(), () =>
+    Promise.resolve('interactive'),
+  );
+  const tabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter(
+        (tab) =>
+          tab.label === 'Cardputer ADV physical validation' &&
+          tab.input instanceof vscode.TabInputWebview,
+      );
+  try {
+    await lab.open();
+    await lab.open();
+    const deadline = Date.now() + 5000;
+    while (!tabs().length && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(
+      tabs().length,
+      1,
+      'Expected one real manual physical validation webview',
+    );
+    await vscode.window.tabGroups.close(tabs());
+    console.log(
+      'BSST-021 actual VS Code physical lab opened, reused and closed without any hardware query.',
+    );
+  } finally {
+    lab.dispose();
+  }
+}
+async function verifyDevicePanels() {
+  if (process.env.BSST_SETUP_HOST === '1') await verifySetupPanel();
+  if (process.env.BSST_PHYSICAL_HOST === '1') await verifyPhysicalPanel();
+}
 exports.run = async function () {
   const extension = vscode.extensions.getExtension(
     'Sergiito13.basalt-os-studio',
@@ -400,6 +437,7 @@ exports.run = async function () {
     );
   }
   assert.ok(commands.includes('basaltStudio.device.setup'));
+  assert.ok(commands.includes('basaltStudio.device.physicalLab'));
   assert.ok(commands.includes('basaltStudio.simulator.preview'));
   assert.ok(commands.includes('basaltStudio.simulator.buildBridge'));
   for (const id of ['firmware.build', 'tests.buildHost', 'tests.runHost'])
@@ -446,7 +484,7 @@ exports.run = async function () {
       center.dispose();
     }
   }
-  if (process.env.BSST_SETUP_HOST === '1') await verifySetupPanel();
+  await verifyDevicePanels();
   await verifyBridgeRoot(process.env.BSST_BRIDGE_HOST_ROOT);
   const previewTabs = () =>
     vscode.window.tabGroups.all
