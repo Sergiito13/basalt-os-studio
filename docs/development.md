@@ -18,3 +18,8 @@ BSST-020: successful ADV builds additionally keep their checked application
 BIN in the local workspace archive. Use Select and verify saved firmware
 or Delete saved firmware in FIRMWARE. See [firmware manager](firmware-manager.md)
 for retention, verification and the no-flash boundary.
+
+BSST-022: **DEVICE → Open serial analyzer** opens the read-only RAM-only
+webview without enumerating ports. Try the explicitly marked synthetic
+demo; filtering, searching and exporting shown lines use the same
+displayed snapshot. See [serial analyzer](serial-monitor.md).

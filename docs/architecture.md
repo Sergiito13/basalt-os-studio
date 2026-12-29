@@ -30,3 +30,10 @@ bounded ESP32-S3 application images and stores immutable-by-convention
 copies and metadata in workspace storage; its VS Code boundary lists,
 verifies and explicitly deletes selected records. Build status and archive
 status remain independent. No flash or hardware service is added.
+
+BSST-022 replaces the earlier serial OutputChannel with a RAM-only
+webview over the unchanged receive-only local transport. Bounded
+snapshots are classified by explicit prefixes in domain code; the view
+coalesces sends, renders inert text and validates user actions. No
+log history, network or device writes. An explicit local export includes
+only the shown filtered snapshot. See [serial analyzer](serial-monitor.md).
