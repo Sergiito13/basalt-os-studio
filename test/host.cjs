@@ -438,6 +438,8 @@ exports.run = async function () {
   }
   assert.ok(commands.includes('basaltStudio.device.setup'));
   assert.ok(commands.includes('basaltStudio.device.physicalLab'));
+  assert.ok(commands.includes('basaltStudio.firmware.select'));
+  assert.ok(commands.includes('basaltStudio.firmware.delete'));
   assert.ok(commands.includes('basaltStudio.simulator.preview'));
   assert.ok(commands.includes('basaltStudio.simulator.buildBridge'));
   for (const id of ['firmware.build', 'tests.buildHost', 'tests.runHost'])
@@ -511,6 +513,16 @@ exports.run = async function () {
   try {
     const sections = await tree.getChildren();
     assert.equal(sections[0].label, 'PROJECT');
+    const firmware = sections.find((item) => item.label === 'FIRMWARE');
+    assert.ok(firmware);
+    const firmwareCommands = (await tree.getChildren(firmware)).map(
+      (item) => item.command?.command,
+    );
+    assert.ok(firmwareCommands.includes('basaltStudio.firmware.select'));
+    assert.ok(firmwareCommands.includes('basaltStudio.firmware.delete'));
+    console.log(
+      'BSST-020 native firmware tree exposes select/verify and explicit delete.',
+    );
     assert.equal(
       (await tree.getChildren(sections[0]))[0].description,
       'Not a BasaltOS project',

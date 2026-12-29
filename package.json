@@ -184,6 +184,18 @@
         "icon": "$(debug-stop)"
       },
       {
+        "title": "Select and verify saved firmware",
+        "command": "basaltStudio.firmware.select",
+        "category": "BasaltOS Studio",
+        "icon": "$(archive)"
+      },
+      {
+        "title": "Delete saved firmware",
+        "command": "basaltStudio.firmware.delete",
+        "category": "BasaltOS Studio",
+        "icon": "$(trash)"
+      },
+      {
         "title": "Clear firmware history",
         "command": "basaltStudio.firmware.clearHistory",
         "category": "BasaltOS Studio",

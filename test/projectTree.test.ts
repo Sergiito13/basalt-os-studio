@@ -62,6 +62,8 @@ it('groups projects and exposes only actual simulator commands', async () => {
   expect(tools.map((item) => item.command?.command)).toEqual([
     studioIds.buildFirmware,
     studioIds.cancelFirmware,
+    studioIds.selectFirmware,
+    studioIds.deleteFirmware,
     studioIds.clearFirmwareHistory,
     studioIds.buildHost,
     studioIds.runHostTests,

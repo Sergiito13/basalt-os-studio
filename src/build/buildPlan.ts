@@ -37,6 +37,21 @@ END {
   if (diram != "") print diram > "/studio-result/diram.txt"
 }'
 rc=\${PIPESTATUS[0]}
+# The official workflow uses one fresh /tmp/basalt-adv.XXXXXXXX directory.
+# Copy only its app image after a successful budget/configuration check.
+if [ "$rc" -eq 0 ]; then
+  shopt -s nullglob
+  dirs=(/tmp/basalt-adv.????????)
+  if [ "\${#dirs[@]}" -eq 1 ] && [ -d "\${dirs[0]}" ] && [ ! -L "\${dirs[0]}" ] && [ ! -L "\${dirs[0]}/build" ]; then
+    bin="\${dirs[0]}/build/basalt_cardputer_adv.bin"
+    if [ -f "$bin" ] && [ ! -L "$bin" ]; then
+      size=$(wc -c < "$bin")
+      if [ "$size" -gt 0 ] && [ "$size" -le 8388608 ]; then
+        cp -- "$bin" /studio-result/application.bin || echo "Studio: application copy unavailable" >&2
+      fi
+    fi
+  fi
+fi
 exit "$rc"`;
 
 export type BuildPlan =
