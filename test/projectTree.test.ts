@@ -70,11 +70,12 @@ it('groups projects and exposes only actual simulator commands', async () => {
     undefined,
   ]);
   const devices = await tree.getChildren(device);
-  expect(devices).toHaveLength(5);
+  expect(devices).toHaveLength(6);
   expect(devices.map((item) => item.command?.command)).toEqual([
     studioIds.setupWizard,
     studioIds.physicalLab,
     undefined,
+    studioIds.openSerialAnalyzer,
     studioIds.connectSerial,
     studioIds.disconnectSerial,
   ]);

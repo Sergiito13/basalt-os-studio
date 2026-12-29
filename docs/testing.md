@@ -28,3 +28,11 @@ result copying, explicit selection and rehashing, metadata corruption,
 checkout isolation, concurrent capacity limits, provenance and confirmed
 deletion. Tests exercise actual BuildCenter completion events while
 keeping Docker and the ADV disconnected. No fixture is real firmware.
+
+BSST-022 tests explicit-prefix classification, CR/LF boundaries, UTF-8
+split delivery, incomplete and oversized input, literal search, bounded
+tail/rows and no severity guessing. The webview tests single-frame
+backpressure, hidden panels, validated controls, explicit export,
+non-overwrite, stale confirmation and close cleanup, all using
+synthetic text or inert mocked transport. Real VS Code host verifies
+the analyzer opens, reuses one tab and closes without enumeration.

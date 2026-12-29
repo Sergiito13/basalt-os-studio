@@ -1,16 +1,25 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
+import type {
+  SerialQuery,
+  SerialSnapshot,
+  SerialView,
+} from '../src/serial/serialAnalyzer';
 import { SerialMonitor } from '../src/serial/serialMonitor';
 
 const mock = vi.hoisted(() => ({
   list: vi.fn<() => Promise<string[]>>(),
   connect: vi.fn<(port: string) => void>(),
   disconnect: vi.fn<() => void>(),
+  clear: vi.fn<() => void>(),
   trusted: true,
   remote: undefined as string | undefined,
   pick: vi.fn<() => Promise<string | undefined>>(),
   warning: vi.fn(),
-  channel: { replace: vi.fn(), show: vi.fn(), dispose: vi.fn() },
+  open: vi.fn(),
+  refresh: vi.fn(),
+  closePanel: vi.fn(),
+  view: undefined as ((query: SerialQuery) => SerialView) | undefined,
   register: vi.fn(),
 }));
 vi.mock('vscode', () => ({
@@ -20,34 +29,58 @@ vi.mock('vscode', () => ({
   get env() {
     return { remoteName: mock.remote };
   },
-  window: {
-    showQuickPick: mock.pick,
-    showWarningMessage: mock.warning,
-    createOutputChannel: () => mock.channel,
-  },
+  window: { showQuickPick: mock.pick, showWarningMessage: mock.warning },
   commands: { registerCommand: mock.register },
 }));
 vi.mock('../src/serial/serialTransport', () => ({
-  baudRate: 115200,
   listSerialPorts: mock.list,
 }));
 vi.mock('../src/serial/serialSession', () => ({
   SerialSession: class {
     state = 'disconnected';
+    get available() {
+      return this.state === 'disconnected';
+    }
     constructor(
       private readonly status: () => void,
-      private readonly render: (value: string) => void,
+      private readonly render: (snapshot: SerialSnapshot) => void,
     ) {}
     connect(port: string): void {
       mock.connect(port);
       this.state = 'connected';
       this.status();
-      this.render('demo output');
+      this.render({ text: 'INFO: demo mock output\n', truncated: false });
     }
     disconnect(): void {
       mock.disconnect();
       this.state = 'disconnected';
       this.status();
+    }
+    clearCapture(): void {
+      mock.clear();
+      this.render({ text: '', truncated: false });
+    }
+  },
+}));
+vi.mock('../src/views/serialAnalyzerPanel', () => ({
+  SerialAnalyzerPanel: class {
+    constructor(
+      private readonly controls: {
+        view: (query: SerialQuery) => SerialView;
+        close: () => void;
+      },
+    ) {
+      mock.view = controls.view;
+    }
+    open() {
+      mock.open();
+    }
+    refresh() {
+      mock.refresh();
+    }
+    dispose() {
+      mock.closePanel();
+      this.controls.close();
     }
   },
 }));
@@ -60,6 +93,7 @@ afterEach(() => {
     Object.defineProperty(process, 'platform', originalPlatform);
   mock.trusted = true;
   mock.remote = undefined;
+  mock.view = undefined;
   vi.resetAllMocks();
 });
 it('does not enumerate remote, unsupported or untrusted sessions', async () => {
@@ -71,12 +105,15 @@ it('does not enumerate remote, unsupported or untrusted sessions', async () => {
   await monitor.connect();
   platform('win32');
   mock.remote = 'ssh-remote';
+  monitor.openAnalyzer();
+  monitor.startDemo();
+  expect(mock.open).not.toHaveBeenCalled();
   await monitor.connect();
   expect(mock.list).not.toHaveBeenCalled();
   expect(mock.warning).toHaveBeenCalledTimes(2);
   monitor.dispose();
 });
-it('requires explicit valid selection, reports empty/error list, and enables read-only monitor', async () => {
+it('requires explicit valid selection, reports empty/error list, and opens an in-memory read-only analyzer', async () => {
   platform('win32');
   const changed = vi.fn();
   const monitor = new SerialMonitor(changed);
@@ -98,16 +135,38 @@ it('requires explicit valid selection, reports empty/error list, and enables rea
   expect(mock.connect).toHaveBeenCalledExactlyOnceWith('COM3');
   expect(changed).toHaveBeenCalled();
   expect(monitor.status).toBe('Connected (read-only)');
-  expect(mock.channel.show).toHaveBeenCalledWith(true);
-  expect(mock.channel.replace).toHaveBeenLastCalledWith(
-    expect.stringContaining('demo output'),
-  );
+  expect(mock.open).toHaveBeenCalledTimes(1);
+  expect(mock.view?.({ filter: 'all', search: '' })).toMatchObject({
+    source: 'live',
+    rows: [{ text: 'INFO: demo mock output', category: 'info' }],
+  });
   await monitor.connect();
   expect(mock.connect).toHaveBeenCalledTimes(1);
   monitor.disconnect();
   expect(monitor.status).toBe('Disconnected');
   monitor.dispose();
-  expect(mock.channel.dispose).toHaveBeenCalledTimes(1);
+  expect(mock.closePanel).toHaveBeenCalledTimes(1);
+  expect(mock.clear).toHaveBeenCalled();
+  expect(mock.view?.({ filter: 'all', search: '' })).toMatchObject({
+    source: 'none',
+    rows: [],
+  });
+});
+it('demo needs no COM enumeration, clear and disconnect remove the synthetic view', () => {
+  const monitor = new SerialMonitor(vi.fn());
+  monitor.openAnalyzer();
+  monitor.startDemo();
+  expect(monitor.status).toContain('synthetic');
+  expect(mock.list).not.toHaveBeenCalled();
+  expect(mock.connect).not.toHaveBeenCalled();
+  expect(mock.clear).toHaveBeenCalledTimes(1);
+  expect(mock.view?.({ filter: 'error', search: '' })?.rows).toHaveLength(2);
+  monitor.clear();
+  expect(mock.view?.({ filter: 'all', search: '' })?.rows).toEqual([]);
+  monitor.startDemo();
+  monitor.disconnect();
+  expect(monitor.status).toBe('Disconnected');
+  monitor.dispose();
 });
 it('ignores a stale port list or picker after explicit disconnect', async () => {
   platform('win32');
@@ -134,7 +193,7 @@ it('ignores a stale port list or picker after explicit disconnect', async () => 
   );
   const selection = monitor.connect();
   await vi.waitFor(() => expect(mock.pick).toHaveBeenCalledTimes(1));
-  monitor.disconnect();
+  monitor.workspaceChanged();
   resolvePick('COM3');
   await selection;
   expect(mock.connect).not.toHaveBeenCalled();

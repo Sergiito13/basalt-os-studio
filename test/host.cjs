@@ -404,6 +404,26 @@ async function verifyPhysicalPanel() {
     lab.dispose();
   }
 }
+async function verifySerialAnalyzer() {
+  const tabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter(
+        (tab) =>
+          tab.label === 'USB Serial Analyzer' &&
+          tab.input instanceof vscode.TabInputWebview,
+      );
+  await vscode.commands.executeCommand('basaltStudio.serial.analyzer');
+  await vscode.commands.executeCommand('basaltStudio.serial.analyzer');
+  const deadline = Date.now() + 5000;
+  while (!tabs().length && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(tabs().length, 1, 'Expected one real serial analyzer panel');
+  await vscode.window.tabGroups.close(tabs());
+  console.log(
+    'BSST-022 actual VS Code serial panel opened, reused and closed without enumerating ports.',
+  );
+}
 async function verifyDevicePanels() {
   if (process.env.BSST_SETUP_HOST === '1') await verifySetupPanel();
   if (process.env.BSST_PHYSICAL_HOST === '1') await verifyPhysicalPanel();
@@ -440,6 +460,8 @@ exports.run = async function () {
   assert.ok(commands.includes('basaltStudio.device.physicalLab'));
   assert.ok(commands.includes('basaltStudio.firmware.select'));
   assert.ok(commands.includes('basaltStudio.firmware.delete'));
+  assert.ok(commands.includes('basaltStudio.serial.analyzer'));
+  await verifySerialAnalyzer();
   assert.ok(commands.includes('basaltStudio.simulator.preview'));
   assert.ok(commands.includes('basaltStudio.simulator.buildBridge'));
   for (const id of ['firmware.build', 'tests.buildHost', 'tests.runHost'])

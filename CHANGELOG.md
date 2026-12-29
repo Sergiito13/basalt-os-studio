@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- BSST-022 - RAM-only read-only serial analyzer with explicit severity markers, literal search, bounded live/demo views and explicit filtered local export.
+
 - BSST-020 - retain successful Cardputer ADV application binaries locally with version, source observations, SHA-256, explicit selection and safe deletion; no automatic flash.
 
 - BSST-015 - opt-in microSD laboratory with real native storage-manager observations, simulated capacity and lifecycle faults; no physical media access.
