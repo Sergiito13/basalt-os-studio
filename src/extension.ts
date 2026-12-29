@@ -76,6 +76,7 @@ export function activate(
       center.workspaceChanged();
       setup.workspaceChanged();
       physical.workspaceChanged();
+      serial.workspaceChanged();
     }),
     ...registerSimulatorCommands((folder) => preview.usesProject(folder)),
     center,

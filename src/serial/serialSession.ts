@@ -1,5 +1,6 @@
 import { StringDecoder } from 'node:string_decoder';
 
+import { type SerialSnapshot, serialTailLimit } from './serialAnalyzer';
 import {
   isSerialPort,
   openSerialPort,
@@ -8,7 +9,7 @@ import {
 
 export type SerialState =
   'disconnected' | 'connecting' | 'connected' | 'disconnecting' | 'error';
-export const serialLimit = 16384;
+export const serialLimit = serialTailLimit;
 type Launch = (port: string) => SerialChild;
 
 export class SerialSession {
@@ -18,14 +19,30 @@ export class SerialSession {
   private current: SerialState = 'disconnected';
   private decoder = new StringDecoder('utf8');
   private text = '';
+  private truncated = false;
   private handshake = '';
   constructor(
     private readonly status: (state: SerialState) => void,
-    private readonly render: (text: string) => void,
+    private readonly render: (snapshot: SerialSnapshot) => void,
     private readonly launch: Launch = openSerialPort,
   ) {}
+  get available(): boolean {
+    return (
+      !this.child &&
+      (this.current === 'disconnected' || this.current === 'error')
+    );
+  }
   get state(): SerialState {
     return this.current;
+  }
+  private publish(): void {
+    this.render({ text: this.text, truncated: this.truncated });
+  }
+  clearCapture(): void {
+    this.text = '';
+    this.truncated = false;
+    this.decoder = new StringDecoder('utf8');
+    this.publish();
   }
   private change(state: SerialState): void {
     this.current = state;
@@ -33,9 +50,7 @@ export class SerialSession {
   }
   connect(port: string): void {
     if (this.child || !isSerialPort(port)) return;
-    this.text = '';
-    this.render(this.text);
-    this.decoder = new StringDecoder('utf8');
+    this.clearCapture();
     this.handshake = '';
     this.change('connecting');
     let child: SerialChild;
@@ -68,7 +83,7 @@ export class SerialSession {
     const disconnected = this.current === 'disconnecting';
     this.clear();
     this.child = undefined;
-    this.render(this.text);
+    this.publish();
     this.change(disconnected ? 'disconnected' : 'error');
   }
   private fail(child: SerialChild): void {
@@ -99,12 +114,12 @@ export class SerialSession {
       return;
     // Keep an in-memory tail; inert text only, no ANSI escape interpretation.
     const decoded = this.decoder.write(data);
-    this.text = (this.text + decoded.replace(/[^\P{Cc}\r\n\t]/gu, '')).slice(
-      -serialLimit,
-    );
+    const next = this.text + decoded.replace(/[^\P{Cc}\r\n\t]/gu, '');
+    this.truncated ||= next.length > serialLimit;
+    this.text = next.slice(-serialLimit);
     this.refresh ??= setTimeout(() => {
       this.refresh = undefined;
-      if (this.child === child) this.render(this.text);
+      if (this.child === child) this.publish();
     }, 200);
   }
 }

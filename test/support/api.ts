@@ -57,6 +57,7 @@ export function editorApi() {
       file: (path: string) => uri('file', path),
       parse: (path: string) => uri('remote', path),
     },
+    env: { remoteName: undefined },
     workspace: {
       get isTrusted() {
         return true;

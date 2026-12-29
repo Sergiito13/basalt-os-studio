@@ -40,6 +40,7 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
         { command: studioIds.clearFirmwareHistory },
         { command: studioIds.buildHost },
         { command: studioIds.runHostTests },
+        { command: studioIds.openSerialAnalyzer },
         { command: studioIds.connectSerial },
         { command: studioIds.disconnectSerial },
       ],

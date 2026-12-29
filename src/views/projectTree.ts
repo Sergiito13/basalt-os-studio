@@ -92,6 +92,7 @@ export class ProjectTree
           entry('First connection setup', 'checklist', studioIds.setupWizard),
           entry('Physical validation lab', 'beaker', studioIds.physicalLab),
           entry('USB serial: ' + this.deviceStatus(), 'info'),
+          entry('Open serial analyzer', 'output', studioIds.openSerialAnalyzer),
           entry(
             'Connect USB serial (read-only)',
             'plug',

@@ -37,7 +37,10 @@ it('receives UTF-8 data from a simulated transport, strips controls and disconne
     expect(launch).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(session.state).toBe('connected'));
     await vi.waitFor(() =>
-      expect(render).toHaveBeenCalledWith('x'.repeat(serialLimit)),
+      expect(render).toHaveBeenCalledWith({
+        text: 'x'.repeat(serialLimit),
+        truncated: true,
+      }),
     );
     expect(status).toHaveBeenCalledWith('connecting');
   } finally {
@@ -56,7 +59,9 @@ it('decodes split multibyte data and drops device control characters', async () 
   );
   try {
     session.connect('COM1');
-    await vi.waitFor(() => expect(render).toHaveBeenCalledWith('é\n'));
+    await vi.waitFor(() =>
+      expect(render).toHaveBeenCalledWith({ text: 'é\n', truncated: false }),
+    );
   } finally {
     session.disconnect();
   }
@@ -77,4 +82,35 @@ it('reports open or transport failure; rejects invalid input and permits reconne
   });
   await vi.waitFor(() => expect(session.state).toBe('error'));
   session.disconnect();
+});
+
+it('clears only the retained RAM tail while connected and starts fresh on reconnect', async () => {
+  const render = vi.fn();
+  const launch = vi.fn(
+    fake(
+      "process.stderr.write('OPEN\\n');process.stdout.write('INFO: fixture\\n');setInterval(()=>{},1000)",
+    ),
+  );
+  const session = new SerialSession(vi.fn(), render, launch);
+  try {
+    session.connect('COM2');
+    await vi.waitFor(() =>
+      expect(render).toHaveBeenCalledWith({
+        text: 'INFO: fixture\n',
+        truncated: false,
+      }),
+    );
+    expect(session.available).toBe(false);
+    session.clearCapture();
+    expect(render).toHaveBeenLastCalledWith({ text: '', truncated: false });
+    expect(session.state).toBe('connected');
+    session.disconnect();
+    await vi.waitFor(() => expect(session.available).toBe(true));
+    session.connect('COM2');
+    expect(render).toHaveBeenLastCalledWith({ text: '', truncated: false });
+    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
+  } finally {
+    session.disconnect();
+  }
+  await vi.waitFor(() => expect(session.available).toBe(true));
 });

@@ -1,8 +1,15 @@
 import * as vscode from 'vscode';
 
 import { studioIds } from '../core/studioIds';
+import { SerialAnalyzerPanel } from '../views/serialAnalyzerPanel';
+import {
+  analyze,
+  demoSerial,
+  type SerialSnapshot,
+  type SerialSource,
+} from './serialAnalyzer';
 import { SerialSession, type SerialState } from './serialSession';
-import { baudRate, listSerialPorts } from './serialTransport';
+import { listSerialPorts } from './serialTransport';
 
 const labels: Record<SerialState, string> = {
   disconnected: 'Disconnected',
@@ -13,27 +20,37 @@ const labels: Record<SerialState, string> = {
 };
 
 export class SerialMonitor implements vscode.Disposable {
-  private channel: vscode.OutputChannel | undefined;
   private selecting = false;
   private generation = 0;
-  private port = '';
-  private text = '';
+  private disposed = false;
+  private source: SerialSource = 'none';
+  private snapshot: SerialSnapshot = { text: '', truncated: false };
   private readonly session = new SerialSession(
-    () => {
-      this.redraw();
-      this.changed();
-    },
-    (text) => {
-      this.text = text;
-      this.redraw();
+    () => this.redraw(),
+    (snapshot) => {
+      if (this.source === 'live') this.snapshot = snapshot;
+      if (!this.disposed) this.analyzer.refresh();
     },
   );
+  private readonly analyzer = new SerialAnalyzerPanel({
+    view: (query) => analyze(this.snapshot, this.source, this.status, query),
+    busy: () => this.selecting || !this.session.available,
+    demo: () => this.startDemo(),
+    connect: () => this.connect(),
+    disconnect: () => this.disconnect(),
+    clear: () => this.clear(),
+    close: () => this.close(),
+  });
   constructor(private readonly changed: () => void) {}
   get status(): string {
+    if (this.source === 'demo') return 'Demo (synthetic, no port)';
     return labels[this.session.state];
   }
   commands(): vscode.Disposable[] {
     return [
+      vscode.commands.registerCommand(studioIds.openSerialAnalyzer, () =>
+        this.openAnalyzer(),
+      ),
       vscode.commands.registerCommand(studioIds.connectSerial, () =>
         this.connect(),
       ),
@@ -42,23 +59,36 @@ export class SerialMonitor implements vscode.Disposable {
       ),
     ];
   }
+  openAnalyzer(): void {
+    if (!this.disposed && vscode.workspace.isTrusted && !vscode.env.remoteName)
+      this.analyzer.open();
+  }
   private redraw(): void {
-    this.channel?.replace(
-      'Local USB serial | ' +
-        this.status +
-        ' | ' +
-        this.port +
-        ' | ' +
-        baudRate +
-        ' baud, 8N1\nReceive only. No commands or flashing.\n\n' +
-        this.text,
-    );
+    if (this.disposed) return;
+    this.analyzer.refresh();
+    this.changed();
+  }
+  startDemo(): void {
+    if (
+      this.disposed ||
+      !vscode.workspace.isTrusted ||
+      vscode.env.remoteName ||
+      this.selecting ||
+      !this.session.available
+    )
+      return;
+    this.session.clearCapture();
+    this.source = 'demo';
+    this.snapshot = demoSerial;
+    this.openAnalyzer();
+    this.redraw();
   }
   async connect(): Promise<void> {
     if (
+      this.disposed ||
       !vscode.workspace.isTrusted ||
       this.selecting ||
-      !['disconnected', 'error'].includes(this.session.state)
+      !this.session.available
     )
       return;
     if (process.platform !== 'win32' || vscode.env.remoteName) {
@@ -69,6 +99,7 @@ export class SerialMonitor implements vscode.Disposable {
     }
     this.selecting = true;
     const token = ++this.generation;
+    this.redraw();
     try {
       await this.selectPort(token);
     } catch {
@@ -77,7 +108,10 @@ export class SerialMonitor implements vscode.Disposable {
           'Unable to list local serial ports.',
         );
     } finally {
-      if (token === this.generation) this.selecting = false;
+      if (token === this.generation) {
+        this.selecting = false;
+        this.redraw();
+      }
     }
   }
   private async selectPort(token: number): Promise<void> {
@@ -93,23 +127,44 @@ export class SerialMonitor implements vscode.Disposable {
       placeHolder:
         'Select the Cardputer COM port to open (receive-only, 115200 baud)',
     });
-    if (!selected || !ports.includes(selected) || token !== this.generation)
+    if (
+      !selected ||
+      !ports.includes(selected) ||
+      token !== this.generation ||
+      !vscode.workspace.isTrusted
+    )
       return;
-    this.port = selected;
-    this.channel ??= vscode.window.createOutputChannel(
-      'BasaltOS Studio: USB serial',
-    );
-    this.channel.show(true);
+    this.source = 'live';
+    this.openAnalyzer();
     this.session.connect(selected);
   }
   disconnect(): void {
     this.generation++;
     this.selecting = false;
-    this.session.disconnect();
+    if (this.source === 'demo') {
+      this.source = 'none';
+      this.snapshot = { text: '', truncated: false };
+    } else this.session.disconnect();
+    this.redraw();
+  }
+  clear(): void {
+    this.snapshot = { text: '', truncated: false };
+    this.session.clearCapture();
+    this.redraw();
+  }
+  private close(): void {
+    // Drop private data and any pending selection before tearing down the transport.
+    this.source = 'none';
+    this.snapshot = { text: '', truncated: false };
+    this.disconnect();
+    this.session.clearCapture();
+  }
+  workspaceChanged(): void {
+    this.analyzer.dispose();
+    this.close();
   }
   dispose(): void {
-    this.disconnect();
-    this.channel?.dispose();
-    this.channel = undefined;
+    this.disposed = true;
+    this.workspaceChanged();
   }
 }
