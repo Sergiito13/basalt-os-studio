@@ -23,3 +23,8 @@ unavailable. The **Cancel firmware build** command terminates only
 Studio's selected project firmware task; use the native task terminal
 for output and process control. No serial or physical device access is
 part of this feature.
+
+BSST-020 preserves the verified application BIN after a successful
+build; see [firmware manager](firmware-manager.md) for storage limits and
+explicit verification. Full task output and the existing status/metrics
+remain unchanged.

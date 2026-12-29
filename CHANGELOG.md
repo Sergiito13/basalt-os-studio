@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- BSST-020 - retain successful Cardputer ADV application binaries locally with version, source observations, SHA-256, explicit selection and safe deletion; no automatic flash.
+
 - BSST-015 - opt-in microSD laboratory with real native storage-manager observations, simulated capacity and lifecycle faults; no physical media access.
 
 - BSST-014 - opt-in energy laboratory with genuine core idle, wake, synthetic battery and bounded timeline; physical energy measurements remain unavailable.
