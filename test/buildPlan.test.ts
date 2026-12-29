@@ -164,3 +164,65 @@ it('executes the fixed capture with a local synthetic runner, preserving exit an
     await cleanupResult(plan.result);
   }
 });
+
+it('copies only the app from the fresh successful disposable result, preserving original bytes and exit', async () => {
+  await mkdir(join(root, 'tools'));
+  await mkdir(join(root, 'firmware', 'cardputer-adv'), { recursive: true });
+  await mkdir(join(root, 'result'));
+  await mkdir(join(root, 'basalt-adv.12345678', 'build'), { recursive: true });
+  await writeFile(
+    join(root, 'firmware', 'cardputer-adv', 'CMakeLists.txt'),
+    'fixture',
+  );
+  const app = join(
+    root,
+    'basalt-adv.12345678',
+    'build',
+    'basalt_cardputer_adv.bin',
+  );
+  const payload = Buffer.from([1, 2, 3, 4]);
+  await writeFile(app, payload);
+  await writeFile(join(root, 'tools', 'check-cardputer.sh'), 'exit 0\n');
+  const plan = await planBuild(root, process.platform, 'interactive', () =>
+    Promise.resolve('sha256:' + 'a'.repeat(64)),
+  );
+  if (plan.kind !== 'ready' || !plan.result) throw new Error('Expected plan');
+  try {
+    const script = plan.args.at(-3);
+    if (!script) throw new Error('Expected fixed script');
+    const bash =
+      process.platform === 'win32'
+        ? join(
+            process.env.ProgramFiles ?? 'C:\Program Files',
+            'Git',
+            'bin',
+            'bash.exe',
+          )
+        : '/bin/bash';
+    const run = spawnSync(
+      bash,
+      [
+        '-c',
+        script
+          .replaceAll('/studio-result', './result')
+          .replaceAll('/tmp/basalt-adv.', './basalt-adv.'),
+        'studio-build',
+        'interactive',
+      ],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: 5000,
+        windowsHide: true,
+      },
+    );
+    expect(run.error).toBeUndefined();
+    expect(run.status).toBe(0);
+    expect(await readFile(join(root, 'result', 'application.bin'))).toEqual(
+      payload,
+    );
+    expect(await readFile(app)).toEqual(payload);
+  } finally {
+    await cleanupResult(plan.result);
+  }
+});

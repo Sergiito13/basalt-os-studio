@@ -26,6 +26,8 @@ import {
   readFirmwareMetrics,
   readTestMetrics,
 } from './buildResults';
+import { type BuildSource, observeSource } from './buildSource';
+import type { FirmwareArchive } from './firmwareArchive';
 import { FirmwareHistory } from './firmwareHistory';
 
 type Run = {
@@ -35,6 +37,7 @@ type Run = {
   result?: string;
   execution?: vscode.TaskExecution;
   cancelled?: boolean;
+  source?: BuildSource;
 };
 
 export class BuildCenter implements vscode.Disposable {
@@ -52,6 +55,8 @@ export class BuildCenter implements vscode.Disposable {
         placeHolder: 'Choose offline Cardputer ADV build profile',
       }),
     private readonly history = new FirmwareHistory(),
+    private readonly archive?: FirmwareArchive,
+    private readonly source = observeSource,
   ) {
     this.listeners = [
       vscode.tasks.onDidEndTaskProcess(({ execution, exitCode }) => {
@@ -221,6 +226,7 @@ export class BuildCenter implements vscode.Disposable {
         await this.finish(run, 'cancelled');
         return;
       }
+
       await this.launch(run, plan);
     } catch {
       await this.finish(
@@ -232,10 +238,21 @@ export class BuildCenter implements vscode.Disposable {
     }
   }
 
+  private async observeBuildStart(run: Run, cwd: string): Promise<void> {
+    if (!this.archive || !isFirmwareProfile(run.operation)) return;
+    const observed = await this.source(cwd);
+    if (observed) run.source = observed;
+  }
+
   private async launch(
     run: Run,
     plan: Extract<BuildPlan, { kind: 'ready' }>,
   ): Promise<void> {
+    await this.observeBuildStart(run, plan.cwd);
+    if (this.cancelled(run)) {
+      await this.finish(run, 'cancelled');
+      return;
+    }
     const task = new vscode.Task(
       {
         type: buildTaskType,
@@ -268,6 +285,41 @@ export class BuildCenter implements vscode.Disposable {
     return tests ? { tests } : {};
   }
 
+  private async preserveImage(
+    run: Run,
+    metrics: Partial<BuildRecord>,
+    status: BuildStatus,
+  ): Promise<void> {
+    if (
+      !this.archive ||
+      status !== 'passed' ||
+      !run.result ||
+      !isFirmwareProfile(run.operation) ||
+      this.cancelled(run)
+    )
+      return;
+    const after = await this.source(run.folder.uri.fsPath);
+    if (this.cancelled(run)) return;
+    const saved = await this.archive.capture({
+      project: run.folder.uri.toString(),
+      profile: run.operation,
+      result: run.result,
+      firmware: metrics.firmware,
+      ...(run.source ? { before: run.source } : {}),
+      ...(after ? { after } : {}),
+    });
+    this.showArchiveOutcome(saved);
+  }
+
+  private showArchiveOutcome(saved: string): void {
+    if (saved === 'saved' || this.disposed) return;
+    void vscode.window.showWarningMessage(
+      saved === 'full'
+        ? 'Firmware build passed, but the firmware archive is full. Delete an archived BIN explicitly before another build.'
+        : 'Firmware build passed, but its application BIN could not be archived or verified.',
+    );
+  }
+
   private async finish(
     run: Run,
     status: BuildStatus,
@@ -277,6 +329,7 @@ export class BuildCenter implements vscode.Disposable {
     if (!this.runs.delete(run.id)) return;
     try {
       const metrics = await this.details(run, exitCode);
+      await this.preserveImage(run, metrics, status);
       this.record(run, status, {
         ...(exitCode === undefined ? {} : { exitCode }),
         ...(reason ? { reason } : {}),

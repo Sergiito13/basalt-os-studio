@@ -13,3 +13,8 @@ BSST-017: the Diagnostics and peripheral laboratory launches the opt-in BSF6 bri
 BSST-019: in Studio DEVICE choose First connection setup and a firmware profile. See [first connection setup](setup-wizard.md) for read-only preflight, historical evidence and pending physical validation.
 
 BSST-021: DEVICE → Physical validation lab records only manual, bounded observations; export is an explicit new local text file. See [physical validation lab](physical-validation-lab.md) for safe checks and limitations.
+
+BSST-020: successful ADV builds additionally keep their checked application
+BIN in the local workspace archive. Use Select and verify saved firmware
+or Delete saved firmware in FIRMWARE. See [firmware manager](firmware-manager.md)
+for retention, verification and the no-flash boundary.

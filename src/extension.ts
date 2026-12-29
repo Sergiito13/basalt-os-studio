@@ -1,12 +1,14 @@
 import * as vscode from 'vscode';
 
 import { BuildCenter } from './build/buildCenter';
+import { FirmwareArchive } from './build/firmwareArchive';
 import { FirmwareHistory, type HistoryStorage } from './build/firmwareHistory';
 import { AppearancePreference, appearanceStorageKey } from './core/appearance';
 import { firmwareProfiles } from './core/buildTypes';
 import { studioIds } from './core/studioIds';
 import { SerialMonitor } from './serial/serialMonitor';
 import { registerSimulatorCommands } from './simulator/simulatorCommands';
+import { FirmwareManager } from './views/firmwareManager';
 import { PhysicalLab } from './views/physicalLab';
 import { ProjectTree } from './views/projectTree';
 import { SetupWizard } from './views/setupWizard';
@@ -17,6 +19,7 @@ import { detectProject } from './workspace/projectDetection';
 export function activate(
   context: Pick<vscode.ExtensionContext, 'subscriptions'> & {
     workspaceState?: HistoryStorage;
+    storageUri?: vscode.Uri;
     globalState: {
       get(key: string): unknown;
       update(key: string, value: unknown): PromiseLike<void>;
@@ -25,6 +28,12 @@ export function activate(
 ): void {
   if (!vscode.workspace.isTrusted) return;
   const history = new FirmwareHistory(context.workspaceState);
+  const archive = new FirmwareArchive(
+    context.storageUri?.scheme === 'file'
+      ? context.storageUri.fsPath
+      : undefined,
+  );
+  const firmwareManager = new FirmwareManager(archive);
   const tree = new ProjectTree(
     () => vscode.workspace.workspaceFolders ?? [],
     (root) => detectProject((marker) => readLocalMarker(root, marker)),
@@ -50,6 +59,7 @@ export function activate(
     undefined,
     undefined,
     history,
+    archive,
   );
   const serial = new SerialMonitor(() => tree.refresh());
   const setup = new SetupWizard(history, () => serial.status);
@@ -70,6 +80,7 @@ export function activate(
     ...registerSimulatorCommands((folder) => preview.usesProject(folder)),
     center,
     ...center.commands(),
+    ...firmwareManager.commands(),
     serial,
     ...serial.commands(),
     setup,

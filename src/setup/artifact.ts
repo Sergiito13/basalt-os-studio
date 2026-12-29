@@ -11,7 +11,7 @@ export const artifactParts = [
   'build',
   'basalt_cardputer_adv.bin',
 ] as const;
-const maxBytes = 8 * 1024 * 1024;
+export const maxArtifactBytes = 8 * 1024 * 1024;
 type Integrity =
   | 'valid image checksum'
   | 'valid image checksum and embedded SHA-256'
@@ -20,7 +20,7 @@ export type Artifact =
   | { state: 'missing' | 'unavailable' }
   | { state: 'observed'; bytes: number; sha256: string; integrity: Integrity };
 
-function sha256(bytes: Buffer): string {
+export function sha256(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
@@ -76,25 +76,22 @@ function sameFile(previous: Stats, current: Stats): boolean {
   );
 }
 
-async function readBounded(path: string): Promise<Artifact> {
+export async function readLocalBytes(
+  path: string,
+  limit: number,
+): Promise<Buffer | undefined> {
   const initial = await lstat(path);
-  if (!initial.isFile() || initial.size <= 0 || initial.size > maxBytes)
-    return { state: 'unavailable' };
+  if (!initial.isFile() || initial.size <= 0 || initial.size > limit)
+    return undefined;
   const handle = await open(path, 'r');
   try {
     const current = await handle.stat();
-    if (!sameFile(initial, current)) return { state: 'unavailable' };
+    if (!sameFile(initial, current)) return undefined;
     const buffer = Buffer.alloc(initial.size + 1);
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
     if (bytesRead !== initial.size || !sameFile(current, await handle.stat()))
-      return { state: 'unavailable' };
-    const bytes = buffer.subarray(0, bytesRead);
-    return {
-      state: 'observed',
-      bytes: bytesRead,
-      sha256: sha256(bytes),
-      integrity: inspectImage(bytes),
-    };
+      return undefined;
+    return buffer.subarray(0, bytesRead);
   } finally {
     await handle.close();
   }
@@ -105,7 +102,14 @@ export async function readArtifact(root: string): Promise<Artifact> {
   try {
     const state = await fixedPathStatus(root, artifactParts);
     if (state !== 'present') return { state };
-    return await readBounded(path);
+    const bytes = await readLocalBytes(path, maxArtifactBytes);
+    if (!bytes) return { state: 'unavailable' };
+    return {
+      state: 'observed',
+      bytes: bytes.length,
+      sha256: sha256(bytes),
+      integrity: inspectImage(bytes),
+    };
   } catch (error) {
     return {
       state:

@@ -21,3 +21,10 @@ The 3D scene tests load the actual packaged assembly, exercise renderer lifecycl
 BSST-014 validates BSF4 frame bounds, commands, opt-in mode, prior modes, observed transitions and SIM/N/D rendering, with optional real BSF4 process smoke when BSST_ENERGY_HOST=1 and BSST_BRIDGE_HOST_ROOT refer to the current companion bridge. See [energy laboratory](energy-lab.md).
 
 BSST-015 tests the BSF5 frame, mode-bound inputs and native observations. Optional VS Code host validation: set BSST_STORAGE_HOST=1 and BSST_BRIDGE_HOST_ROOT to the built BSF5 checkout, then run npm run test:host.
+
+BSST-020 uses a checksummed synthetic ESP32-S3 application image and
+disposable local fixtures to verify archive persistence, offline build
+result copying, explicit selection and rehashing, metadata corruption,
+checkout isolation, concurrent capacity limits, provenance and confirmed
+deletion. Tests exercise actual BuildCenter completion events while
+keeping Docker and the ADV disconnected. No fixture is real firmware.

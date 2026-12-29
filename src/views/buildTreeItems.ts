@@ -191,6 +191,12 @@ export function buildTreeItems(
   const actions = [
     item('Configure/build ADV firmware', 'gear', studioIds.buildFirmware),
     item('Cancel firmware build', 'debug-stop', studioIds.cancelFirmware),
+    item(
+      'Select and verify saved firmware',
+      'archive',
+      studioIds.selectFirmware,
+    ),
+    item('Delete saved firmware', 'trash', studioIds.deleteFirmware),
     item('Clear firmware history', 'trash', studioIds.clearFirmwareHistory),
     item('Build host targets', 'tools', studioIds.buildHost),
     item('Run host tests', 'beaker', studioIds.runHostTests),

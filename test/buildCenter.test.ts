@@ -7,7 +7,9 @@ import * as vscode from 'vscode';
 
 import { BuildCenter } from '../src/build/buildCenter';
 import type { planBuild } from '../src/build/buildPlan';
+import { FirmwareArchive } from '../src/build/firmwareArchive';
 import { FirmwareHistory } from '../src/build/firmwareHistory';
+import { budget, image } from './support/firmware';
 
 vi.mock('vscode', async () => (await import('./support/api.js')).editorApi());
 let root: string;
@@ -206,4 +208,83 @@ it('cancels only the selected firmware task, without reporting the terminated ex
     exitCode: 1,
   });
   await vi.waitFor(() => expect(center.records()[0]?.status).toBe('cancelled'));
+});
+
+it('archives only a successful verified application before the temporary result is removed', async () => {
+  center.dispose();
+  const archive = new FirmwareArchive(join(root, 'storage'));
+  const binary = image();
+  const metrics = budget(binary);
+  const project = vscode.Uri.file(root).toString();
+  let report = '';
+  const planner = vi.fn<typeof planBuild>().mockImplementation(async () => {
+    report = await mkdtemp(
+      join(await realpath(tmpdir()), 'basalt-studio-result-'),
+    );
+    return {
+      kind: 'ready',
+      command: 'docker',
+      args: [],
+      cwd: root,
+      label: 'fixture',
+      result: report,
+    };
+  });
+  const provenance = { commit: 'a'.repeat(40), clean: true };
+  const observe = vi.fn(() => Promise.resolve(provenance));
+  center = new BuildCenter(
+    vi.fn(),
+    () => false,
+    planner,
+    () => Promise.resolve('interactive'),
+    new FirmwareHistory(),
+    archive,
+    observe,
+  );
+  async function complete(code: number) {
+    await center.firmware();
+    if (!report || !execution) throw new Error('Expected actual build run');
+    await writeFile(join(report, 'application.bin'), binary);
+    const pct = ((100 * metrics.remaining) / metrics.capacity).toFixed(2);
+    await writeFile(
+      join(report, 'metrics.txt'),
+      'Factory app: ' +
+        metrics.image +
+        ' / ' +
+        metrics.capacity +
+        ' bytes, free ' +
+        metrics.remaining +
+        ' bytes (' +
+        pct +
+        '%); minimum ' +
+        metrics.minimum +
+        ' bytes',
+    );
+    vi.mocked(vscode.tasks.onDidEndTaskProcess).mock.calls.at(-1)?.[0]({
+      execution,
+      exitCode: code,
+    });
+    await vi.waitFor(() =>
+      expect(center.records()[0]?.status).toBe(
+        code === 0 ? 'passed' : 'failed',
+      ),
+    );
+    await vi.waitFor(async () => {
+      const { access } = await import('node:fs/promises');
+      await expect(access(report)).rejects.toThrow();
+    });
+  }
+  await complete(0);
+  expect((await archive.list(project)).entries).toMatchObject([
+    {
+      profile: 'interactive',
+      commit: provenance.commit,
+      source: 'clean-at-boundaries',
+      version: 'synthetic-1',
+    },
+  ]);
+  expect(observe).toHaveBeenCalledTimes(2);
+  await complete(1);
+  expect((await archive.list(project)).entries).toHaveLength(1);
+  expect(observe).toHaveBeenCalledTimes(3);
 });

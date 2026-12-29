@@ -22,3 +22,6 @@ leave the current session usable. Only currently open checkout
 histories are shown. Clear firmware history asks for confirmation
 and clears only the selected project's history (all three profiles).
 No compilation, Docker, serial or flash begins from viewing history.
+
+The [firmware manager](firmware-manager.md) retains successful application
+BINs separately. Clearing this history does not delete archived BINs.

@@ -23,3 +23,10 @@ The ADV preview also includes an experimental local WebGL scene based on the man
 BSST-014 adds the opt-in [energy laboratory](energy-lab.md): the existing child bridge brings a validated BSF4 trailer with the genuine portable power policy, host timings and RAM-only checkpoint. The extension records only a bounded timeline of observed changes; it has no physical power provider or device access.
 
 BSST-015 adds the opt-in [microSD laboratory](storage-lab.md). BSF5 carries a bounded storage trailer from the real manager and RAM card; no physical provider or extra process.
+
+BSST-020 extends that explicit successful-build path to the
+[firmware manager](firmware-manager.md). The domain archive validates
+bounded ESP32-S3 application images and stores immutable-by-convention
+copies and metadata in workspace storage; its VS Code boundary lists,
+verifies and explicitly deletes selected records. Build status and archive
+status remain independent. No flash or hardware service is added.
