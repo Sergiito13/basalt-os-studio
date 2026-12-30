@@ -29,12 +29,29 @@ bash tools/check-cardputer.sh "$1" | awk '
 {
   print
   fflush()
+  if ($0 ~ /Memory Type Usage Summary/) {
+    section_capture=1
+    section_count=0
+    section_done=0
+  }
+  if (section_capture && index($0, "Memory Type/Section") == 0 && ($0 ~ /^[[:space:]]*│/ || $0 ~ /^[[:space:]]*[|]/)) {
+    section_count++
+    if (section_count <= 64 && length($0) <= 256) sections[section_count]=$0
+    else section_capture=0
+  }
+  if (section_capture && $0 ~ /^Total image size:/) {
+    section_capture=0
+    section_done=1
+  }
   if (length($0) <= 256 && $0 ~ /^Factory app: [0-9]+ . [0-9]+ bytes, free -?[0-9]+ bytes/) app=$0
   if (length($0) <= 256 && $0 ~ /^[[:space:]]*[^[:alnum:]]+[[:space:]]*DIRAM[[:space:]]+[^[:alnum:]]/) diram=$0
 }
 END {
   if (app != "") print app > "/studio-result/metrics.txt"
   if (diram != "") print diram > "/studio-result/diram.txt"
+  if (section_done && section_count > 0) {
+    for(i=1;i<=section_count;i++) print sections[i] > "/studio-result/memory-sections.txt"
+  }
 }'
 rc=\${PIPESTATUS[0]}
 # The official workflow uses one fresh /tmp/basalt-adv.XXXXXXXX directory.

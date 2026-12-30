@@ -505,7 +505,49 @@ async function verifySerialAnalyzer() {
     'BSST-022 actual VS Code serial panel opened, reused and closed without enumerating ports.',
   );
 }
+async function verifyMemoryPanel() {
+  const { FirmwareHistory } = require('../dist/build/firmwareHistory.js');
+  const { openMemoryAnalyzer } = require('../dist/views/memoryAnalyzer.js');
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  assert.ok(folder, 'Expected recognized disposable memory fixture');
+  const history = new FirmwareHistory();
+  history.add({
+    name: 'synthetic fixture',
+    project: folder.uri.toString(),
+    operation: 'interactive',
+    status: 'passed',
+    firmware: { image: 75, capacity: 100, remaining: 25, minimum: 10 },
+    diram: { used: 40, remaining: 60, capacity: 100 },
+    memory: [
+      {
+        name: 'DIRAM',
+        used: 40,
+        remaining: 60,
+        capacity: 100,
+        sections: [{ name: '.data', bytes: 40 }],
+      },
+    ],
+  });
+  const tabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter(
+        (tab) =>
+          tab.label === 'Memory and partitions' &&
+          tab.input instanceof vscode.TabInputWebview,
+      );
+  await openMemoryAnalyzer(history, [], () => Promise.resolve('interactive'));
+  const deadline = Date.now() + 5000;
+  while (!tabs().length && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(tabs().length, 1, 'Expected one real memory analyzer panel');
+  await vscode.window.tabGroups.close(tabs());
+  console.log(
+    'Memory analyzer native panel opened with bounded synthetic build evidence; no task or device access.',
+  );
+}
 async function verifyDevicePanels() {
+  if (process.env.BSST_MEMORY_HOST === '1') await verifyMemoryPanel();
   if (process.env.BSST_SETUP_HOST === '1') await verifySetupPanel();
   if (process.env.BSST_PHYSICAL_HOST === '1') await verifyPhysicalPanel();
   if (process.env.BSST_REPORT_HOST === '1') await verifyDiagnosticPanel();
@@ -543,6 +585,7 @@ exports.run = async function () {
   assert.ok(commands.includes('basaltStudio.device.diagnosticReport'));
   assert.ok(commands.includes('basaltStudio.firmware.select'));
   assert.ok(commands.includes('basaltStudio.firmware.compare'));
+  assert.ok(commands.includes('basaltStudio.firmware.memoryAnalyzer'));
   assert.ok(commands.includes('basaltStudio.firmware.delete'));
   assert.ok(commands.includes('basaltStudio.serial.analyzer'));
   await verifySerialAnalyzer();
@@ -626,6 +669,9 @@ exports.run = async function () {
     );
     assert.ok(firmwareCommands.includes('basaltStudio.firmware.select'));
     assert.ok(firmwareCommands.includes('basaltStudio.firmware.compare'));
+    assert.ok(
+      firmwareCommands.includes('basaltStudio.firmware.memoryAnalyzer'),
+    );
     assert.ok(firmwareCommands.includes('basaltStudio.firmware.delete'));
     console.log(
       'BSST-020 native firmware tree exposes select/verify and explicit delete.',

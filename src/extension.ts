@@ -10,6 +10,7 @@ import { SerialMonitor } from './serial/serialMonitor';
 import { registerSimulatorCommands } from './simulator/simulatorCommands';
 import { DiagnosticReportPanel } from './views/diagnosticReportPanel';
 import { FirmwareManager } from './views/firmwareManager';
+import { openMemoryAnalyzer } from './views/memoryAnalyzer';
 import { PhysicalLab } from './views/physicalLab';
 import { ProjectTree } from './views/projectTree';
 import { SetupWizard } from './views/setupWizard';
@@ -91,6 +92,9 @@ export function activate(
     center,
     ...center.commands(),
     ...firmwareManager.commands(),
+    vscode.commands.registerCommand(studioIds.memoryAnalyzer, () =>
+      openMemoryAnalyzer(history, center.records()),
+    ),
     serial,
     ...serial.commands(),
     setup,

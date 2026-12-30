@@ -11,6 +11,7 @@ import {
   parseTestMetrics,
   readDiramMetrics,
   readFirmwareMetrics,
+  readMemorySections,
   readTestMetrics,
 } from '../src/build/buildResults';
 
@@ -79,6 +80,22 @@ it('reads only the isolated expected files and never removes other paths', async
       used: 25,
       remaining: 75,
     });
+    expect(await readMemorySections(root)).toBeUndefined();
+    await writeFile(
+      join(root, 'memory-sections.txt'),
+      '| DIRAM | 25 | 25 | 75 | 100 |\n| .data | 25 | 25 | | |',
+    );
+    expect(await readMemorySections(root)).toEqual([
+      {
+        name: 'DIRAM',
+        used: 25,
+        capacity: 100,
+        remaining: 75,
+        sections: [{ name: '.data', bytes: 25 }],
+      },
+    ]);
+    await writeFile(join(root, 'memory-sections.txt'), 'x'.repeat(17000));
+    expect(await readMemorySections(root)).toBeUndefined();
     await writeFile(join(root, 'tests.xml'), junit + ' '.repeat(10000));
     expect(await readTestMetrics(root)).toMatchObject({ tests: 3 });
     await expect(cleanupResult(other)).rejects.toThrow('Unrecognized');

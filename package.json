@@ -202,6 +202,12 @@
         "icon": "$(diff)"
       },
       {
+        "title": "Memory and partitions",
+        "command": "basaltStudio.firmware.memoryAnalyzer",
+        "category": "BasaltOS Studio",
+        "icon": "$(dashboard)"
+      },
+      {
         "title": "Delete saved firmware",
         "command": "basaltStudio.firmware.delete",
         "category": "BasaltOS Studio",
