@@ -130,6 +130,10 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
       perfStart,
     ],
     keys = [shift, fn, letter, down, one];
+  const replayVertical = button({}),
+    replayHorizontal = button({}),
+    replayCancel = button({});
+  const replayStatus = { textContent: '' };
   const elements = new Map<string, unknown>([
     ['visual-clear', visualClear],
     ['visual-status', visualStatus],
@@ -137,6 +141,10 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['visual-current', visualCanvas],
     ['visual-diff', visualCanvas],
     ['lcd', canvas],
+    ['replay-vertical', replayVertical],
+    ['replay-horizontal', replayHorizontal],
+    ['replay-cancel', replayCancel],
+    ['replay-status', replayStatus],
     ['zoom-lcd', zoomCanvas],
     ['zoom', zoomSelector],
     ['zoom-panel', zoomPanel],
@@ -197,6 +205,32 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   });
   const emit = (data: unknown) => windowListeners.get('message')?.({ data });
   expect(messages).toHaveBeenCalledWith({ type: 'ready' });
+  emit({
+    type: 'diagnostics',
+    replay: { available: true, status: 'idle', completed: 0, total: 0 },
+  });
+  expect(replayVertical.disabled).toBe(false);
+  expect(replayCancel.disabled).toBe(true);
+  trigger(replayVertical, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'replayVertical' });
+  trigger(replayHorizontal, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'replayHorizontal' });
+  emit({
+    type: 'diagnostics',
+    replay: { available: true, status: 'running', completed: 2, total: 6 },
+  });
+  expect(replayVertical.disabled).toBe(true);
+  expect(replayHorizontal.disabled).toBe(true);
+  expect(replayCancel.disabled).toBe(false);
+  expect(replayStatus.textContent).toContain('2/6 acknowledged');
+  trigger(replayCancel, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'cancelReplay' });
+  emit({
+    type: 'diagnostics',
+    replay: { available: false, status: 'cancelled', completed: 2, total: 6 },
+  });
+  expect(replayCancel.disabled).toBe(true);
+  expect(replayStatus.textContent).toContain('cancelled');
   trigger(perfStart, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'startPerformance' });
   const d = { p50: 1, p95: 2, max: 3 };

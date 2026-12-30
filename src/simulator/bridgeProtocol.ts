@@ -59,6 +59,9 @@ const controlActions = [
   'visualBaseline',
   'visualCurrent',
   'visualClear',
+  'replayVertical',
+  'replayHorizontal',
+  'cancelReplay',
 ] as const;
 type ControlAction = (typeof controlActions)[number];
 

@@ -329,6 +329,17 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 </div>
 <p>Use OK twice to eject. Cleanup pending is not safe to remove; restore cleanup and retry. Reinsertion after intentional ejection stays unmounted until explicit reconnect. Invalid metadata appears as N/D. Read failures exercise actual local file reads, not physical hardware. Restart restores the isolated demo.</p>
 </details>
+<details class="zoom-panel" id="test-replay">
+<summary>Test replay (RAM-only simulator)</summary>
+<p>Start the normal demo, unlock it manually and open the launcher. Replay six predefined direction keys, one after each acknowledged frame. No text, PIN, commands or input history are recorded or replayed. Keep the panel visible; any manual simulator input cancels the remaining sequence.</p>
+<div aria-label="Predefined navigation test sequences">
+<button type="button" id="replay-vertical" disabled>Down / up ×3</button>
+<button type="button" id="replay-horizontal" disabled>Right / left ×3</button>
+<button type="button" id="replay-cancel" disabled>Cancel replay</button>
+</div>
+<p id="replay-status" role="status">Start the normal RAM-only demo.</p>
+<p>Completion counts acknowledged simulator responses, not physical hardware validation.</p>
+</details>
 <details class="zoom-panel" id="performance-lab">
 <summary>Performance laboratory (BSST-018)</summary>
 <p>Stop other sessions first. Start a repeatable, isolated native menu benchmark: 24 alternating down/up requests; the first four warm up the bridge. No hardware, files or network are used by the workload.</p>

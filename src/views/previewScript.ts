@@ -275,8 +275,23 @@ function showVisual(data) {
     if (button.dataset.action === 'visualCurrent') button.disabled = !running || !data.allowed || !data.baseline;
   }
 }
+const replayVertical = document.getElementById('replay-vertical');
+const replayHorizontal = document.getElementById('replay-horizontal');
+const replayCancel = document.getElementById('replay-cancel');
+replayVertical?.addEventListener('click',()=>api.postMessage({type:'replayVertical'}));
+replayHorizontal?.addEventListener('click',()=>api.postMessage({type:'replayHorizontal'}));
+replayCancel?.addEventListener('click',()=>api.postMessage({type:'cancelReplay'}));
+function showReplay(replay) {
+  const active = replay?.status === 'running';
+  if (replayVertical) replayVertical.disabled = !replay?.available || active;
+  if (replayHorizontal) replayHorizontal.disabled = !replay?.available || active;
+  if (replayCancel) replayCancel.disabled = !active;
+  text('replay-status', replay?.total ? replay.status+' - '+replay.completed+'/'+replay.total+' acknowledged' :
+    replay?.available ? 'Ready - open the launcher and choose a sequence.' : 'Start the normal RAM-only demo.');
+}
 window.addEventListener('message', ({data}) => {
   if (data?.type === 'visual') showVisual(data);
+  if (data?.type === 'diagnostics') showReplay(data.replay);
   if (data?.type === 'performance') showPerformance(data);
   if (data?.type === 'diagnostics') showEnergy(data.snapshot,data.timeline);
   if (data?.type === 'diagnostics') showStorage(data.snapshot);
