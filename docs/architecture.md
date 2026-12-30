@@ -37,3 +37,5 @@ snapshots are classified by explicit prefixes in domain code; the view
 coalesces sends, renders inert text and validates user actions. No
 log history, network or device writes. An explicit local export includes
 only the shown filtered snapshot. See [serial analyzer](serial-monitor.md).
+
+The [test replay](test-replay.md) is a bounded, ACK-paced navigation workload on the existing normal RAM-only bridge. The host owns the fixed sequence and lifecycle; the webview sends only preset or cancellation actions. No input recording or hardware access.

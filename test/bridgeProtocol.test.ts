@@ -44,6 +44,9 @@ it('validates message shapes and only accepts enumerated input', () => {
     'startRecoveryCorrupt',
     'startRecoveryStable',
     'startCapabilities',
+    'replayVertical',
+    'replayHorizontal',
+    'cancelReplay',
   ])
     expect(previewAction({ type })).toEqual({ type });
   for (const code of [8, 9, 13, 27, 32, 126, 128, 134]) {
@@ -63,6 +66,9 @@ it('validates message shapes and only accepts enumerated input', () => {
     1,
     {},
     { type: 'start', command: 'x' },
+    { type: 'replayVertical', code: 13 },
+    { type: 'replayHorizontal', keys: [13] },
+    { type: 'cancelReplay', path: 'x' },
     { type: 'key', code: 1 },
     { type: 'key', code: '13' },
     { type: 'key', code: 255 },

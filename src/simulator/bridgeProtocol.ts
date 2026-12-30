@@ -56,6 +56,9 @@ const controlActions = [
   'stop',
   'restart',
   'exportDiagnostics',
+  'replayVertical',
+  'replayHorizontal',
+  'cancelReplay',
 ] as const;
 type ControlAction = (typeof controlActions)[number];
 
