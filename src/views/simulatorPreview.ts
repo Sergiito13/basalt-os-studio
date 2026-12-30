@@ -27,6 +27,7 @@ import {
   selectProject,
   stillOpen,
 } from '../simulator/simulatorCommands';
+import { VisualRegression } from '../simulator/visualRegression';
 import { previewHtml } from './previewHtml';
 
 const startModes = {
@@ -67,6 +68,7 @@ export class SimulatorPreview implements vscode.Disposable {
   private performanceBuild = '';
   private measuringPerformance = false;
   private readonly energyTimeline = new EnergyTimeline();
+  private readonly visualRegression = new VisualRegression();
 
   constructor(private readonly appearance: AppearancePreference) {}
 
@@ -106,12 +108,12 @@ export class SimulatorPreview implements vscode.Disposable {
           this.sendDiagnostics();
         }
         this.sendStatus(status);
+        this.sendVisual();
       },
       (frame, diagnostics) => {
         if (this.session !== session) return;
         const unchanged = diagnostics?.energy && lastPosted === frame;
-        this.latest = frame;
-        this.diagnostics = diagnostics;
+        this.observeFrame(frame, diagnostics);
         if (diagnostics?.energy && !diagnostics.bootStep)
           this.energyTimeline.observe(diagnostics.energy);
         if (panel.visible && !posting) {
@@ -170,6 +172,7 @@ export class SimulatorPreview implements vscode.Disposable {
     panel.onDidChangeViewState(() => {
       if (!panel.visible) lastPosted = undefined;
       session.setVisible(panel.visible);
+      this.sendDiagnostics();
     });
     panel.onDidDispose(() => {
       this.generation++;
@@ -179,6 +182,7 @@ export class SimulatorPreview implements vscode.Disposable {
       this.folder = undefined;
       this.latest = undefined;
       this.energyTimeline.reset();
+      this.visualRegression.clear();
       this.measuringPerformance = false;
       void session.stop();
     });
@@ -198,6 +202,7 @@ export class SimulatorPreview implements vscode.Disposable {
       type: 'diagnostics',
       snapshot: this.diagnostics,
       timeline: this.energyTimeline.events,
+      replay: this.session?.replaySnapshot,
     });
   }
 
@@ -285,6 +290,7 @@ export class SimulatorPreview implements vscode.Disposable {
         token !== this.generation
       )
         return;
+      this.visualRegression.start(prepared.folder.uri.toString());
       session.start(prepared.plan.command, prepared.plan.cwd, mode);
     } finally {
       if (token === this.generation) this.selecting = false;
@@ -328,6 +334,7 @@ export class SimulatorPreview implements vscode.Disposable {
     this.sendStatus(this.selecting ? 'starting' : session.state);
     this.sendDiagnostics();
     this.sendPerformance();
+    this.sendVisual();
     if (this.latest)
       void this.panel?.webview.postMessage({
         type: 'frame',
@@ -352,7 +359,12 @@ export class SimulatorPreview implements vscode.Disposable {
   }
 
   private key(session: BridgeSession, code: number): void {
-    if (this.folder && stillOpen(this.folder)) session.key(code);
+    if (this.folder && stillOpen(this.folder)) {
+      const allowed = this.visualRegression.allowed;
+      this.visualRegression.input(code);
+      session.key(code);
+      if (allowed !== this.visualRegression.allowed) this.sendVisual();
+    }
   }
 
   private async changeAppearance(value: Appearance): Promise<void> {
@@ -367,6 +379,85 @@ export class SimulatorPreview implements vscode.Disposable {
 
   private inject(session: BridgeSession, code: DiagnosticCommand): void {
     if (this.folder && stillOpen(this.folder)) session.diagnostic(code);
+  }
+
+  private observeFrame(frame: string, diagnostics?: DiagnosticSnapshot): void {
+    const bootCompleted =
+      this.diagnostics?.bootStep !== 0 && diagnostics?.bootStep === 0;
+    this.latest = frame;
+    this.diagnostics = diagnostics;
+    if (bootCompleted) this.sendVisual();
+  }
+
+  private captureReady(): boolean {
+    return (
+      this.session?.state === 'running' && this.diagnostics?.bootStep === 0
+    );
+  }
+
+  private sendVisual(): void {
+    const lab = this.visualRegression;
+    void this.panel?.webview.postMessage({
+      type: 'visual',
+      baseline: lab.baseline,
+      current: lab.current,
+      result: lab.result,
+      allowed: lab.allowed && this.captureReady(),
+    });
+  }
+
+  private captureVisual(kind: 'baseline' | 'current'): void {
+    if (
+      !vscode.workspace.isTrusted ||
+      !this.panel?.visible ||
+      !this.captureReady() ||
+      !this.folder ||
+      !stillOpen(this.folder)
+    )
+      return;
+    if (!this.visualRegression.capture(kind, this.latest)) {
+      void vscode.window.showWarningMessage(
+        'Capture unavailable. Start a fresh demo and navigate without entering text.',
+      );
+    }
+    this.sendVisual();
+  }
+
+  private handleReplay(session: BridgeSession, action: PreviewAction): boolean {
+    if (
+      action.type === 'replayVertical' ||
+      action.type === 'replayHorizontal'
+    ) {
+      if (this.folder && stillOpen(this.folder) && vscode.workspace.isTrusted)
+        session.startReplay(
+          action.type === 'replayVertical' ? 'vertical' : 'horizontal',
+        );
+      this.sendDiagnostics();
+      return true;
+    }
+    if (action.type === 'cancelReplay') {
+      session.cancelReplay();
+      this.sendDiagnostics();
+      return true;
+    }
+    return false;
+  }
+
+  private handleVisual(action: PreviewAction): boolean {
+    switch (action.type) {
+      case 'visualBaseline':
+        this.captureVisual('baseline');
+        return true;
+      case 'visualCurrent':
+        this.captureVisual('current');
+        return true;
+      case 'visualClear':
+        this.visualRegression.clearSnapshots();
+        this.sendVisual();
+        return true;
+      default:
+        return false;
+    }
   }
 
   private async handleAuxiliary(
@@ -385,6 +476,7 @@ export class SimulatorPreview implements vscode.Disposable {
   private async handle(action: PreviewAction): Promise<void> {
     const session = this.session;
     if (!session) return;
+    if (this.handleReplay(session, action) || this.handleVisual(action)) return;
     if (isStartMode(action.type)) {
       await this.start(undefined, startModes[action.type]);
       return;
@@ -414,6 +506,8 @@ export class SimulatorPreview implements vscode.Disposable {
       this.generation++;
       this.selecting = false;
       this.folder = undefined;
+      this.visualRegression.clear();
+      this.sendVisual();
       void this.session?.stop();
     }
   }

@@ -282,6 +282,24 @@ async function verifyOptionalLabs(BridgeSession, plan) {
   }
 }
 
+async function verifyReplay(session) {
+  const replayDeadline = Date.now() + 5000;
+  assert.ok(session.startReplay('vertical'));
+  while (
+    session.replaySnapshot.status === 'running' &&
+    Date.now() < replayDeadline
+  )
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(session.replaySnapshot.status, 'completed');
+  assert.equal(session.replaySnapshot.completed, 6);
+  assert.ok(session.startReplay('horizontal'));
+  session.cancelReplay();
+  assert.equal(session.replaySnapshot.status, 'cancelled');
+  console.log(
+    'Genuine bridge test replay: six acknowledged steps; cancellation confirmed.',
+  );
+}
+
 async function verifyBridgeRoot(bridgeRoot) {
   if (!bridgeRoot) return;
   const { planSimulator } = require('../dist/simulator/desktopSimulator.js');
@@ -322,6 +340,18 @@ async function verifyBridgeRoot(bridgeRoot) {
     while (frames.at(-1) === before && Date.now() < deadline)
       await new Promise((resolve) => setTimeout(resolve, 10));
     assert.ok(frames.at(-1) !== before, 'Expected real menu navigation');
+    const { VisualRegression } = require('../dist/simulator/visualRegression');
+    const visual = new VisualRegression();
+    visual.start('real bridge fixture');
+    assert.equal(visual.capture('baseline', before), true);
+    assert.equal(visual.capture('current', frames.at(-1)), true);
+    assert.ok(visual.result.changed > 0 && visual.result.changed < 32400);
+    console.log(
+      'Genuine RGB565 comparison: ' +
+        visual.result.changed +
+        ' changed pixels.',
+    );
+    await verifyReplay(session);
     await session.stop();
     assert.equal(session.active, false);
     frames = [];

@@ -383,3 +383,70 @@ it('does not publish partial performance samples when the panel becomes hidden',
     await session.stop();
   }
 });
+
+it('replays only fixed navigation on a normal ready bridge, acknowledges each frame, and cancels on user input or invisibility', async () => {
+  const script = [
+    'const send=(code)=>process.stdout.write(Buffer.concat([Buffer.from([66,83,70,50,240,0,135,0]),Buffer.alloc(64800,code),Buffer.alloc(168)]));',
+    "send(0);process.stdin.on('data',d=>{for(const b of d)setTimeout(()=>send(b),25)});",
+  ].join('');
+  const frames = vi.fn();
+  const session = new BridgeSession(vi.fn(), frames, launch(script));
+  const codes = () =>
+    frames.mock.calls
+      .map(([frame]) => Buffer.from(String(frame), 'base64')[0])
+      .filter((code) => code !== 0 && code !== 1);
+  try {
+    expect(session.startReplay('vertical')).toBe(false);
+    session.start('unused', 'unused');
+    await vi.waitFor(() => expect(session.replaySnapshot.available).toBe(true));
+    expect(session.startReplay('vertical')).toBe(true);
+    expect(session.startReplay('horizontal')).toBe(false);
+    await vi.waitFor(
+      () => expect(session.replaySnapshot.status).toBe('completed'),
+      { timeout: 3000 },
+    );
+    expect(codes()).toEqual([131, 130, 131, 130, 131, 130]);
+    expect(session.replaySnapshot.completed).toBe(6);
+    expect(session.startReplay('horizontal')).toBe(true);
+    await vi.waitFor(() => expect(session.replaySnapshot.completed).toBe(1));
+    session.key(27);
+    expect(session.replaySnapshot.status).toBe('cancelled');
+    await vi.waitFor(() => expect(codes()).toContain(27));
+    expect(session.startReplay('horizontal')).toBe(true);
+    session.setVisible(false);
+    expect(session.replaySnapshot.status).toBe('cancelled');
+    expect(session.startReplay('vertical')).toBe(false);
+    session.setVisible(true);
+    expect(session.startReplay('vertical')).toBe(true);
+    await session.stop();
+    expect(session.replaySnapshot.status).toBe('cancelled');
+    expect(session.startReplay('horizontal')).toBe(false);
+    session.start('unused', 'unused');
+    await vi.waitFor(() => expect(session.replaySnapshot.available).toBe(true));
+    expect(session.replaySnapshot.status).toBe('idle');
+  } finally {
+    await session.stop();
+  }
+});
+
+it('does not offer replay to legacy bridges or other lab modes', async () => {
+  const session = new BridgeSession(vi.fn(), vi.fn(), launch(fixture));
+  try {
+    session.start('unused', 'unused');
+    await vi.waitFor(() => expect(session.state).toBe('running'));
+    expect(session.startReplay('vertical')).toBe(false);
+    await session.stop();
+    const script =
+      'process.stdout.write(Buffer.concat([Buffer.from([66,83,70,50,240,0,135,0]),Buffer.alloc(64800),Buffer.alloc(168)]));process.stdin.resume();';
+    const lab = new BridgeSession(vi.fn(), vi.fn(), launch(script));
+    try {
+      lab.start('unused', 'unused', 'hardware');
+      await vi.waitFor(() => expect(lab.state).toBe('running'));
+      expect(lab.startReplay('vertical')).toBe(false);
+    } finally {
+      await lab.stop();
+    }
+  } finally {
+    await session.stop();
+  }
+});

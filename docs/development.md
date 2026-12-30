@@ -23,3 +23,5 @@ BSST-022: **DEVICE → Open serial analyzer** opens the read-only RAM-only
 webview without enumerating ports. Try the explicitly marked synthetic
 demo; filtering, searching and exporting shown lines use the same
 displayed snapshot. See [serial analyzer](serial-monitor.md).
+
+Open the embedded simulator **Visual regression laboratory** to compare explicit native RGB565 frames across rebuilds. See [visual regression laboratory](visual-regression-lab.md).

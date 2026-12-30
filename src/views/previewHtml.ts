@@ -196,6 +196,7 @@ export function previewHtml(
   button { font: inherit; border: 1px solid var(--vscode-button-border, var(--vscode-panel-border)); border-radius: 4px; padding: 8px 12px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
   button:disabled { opacity: .6; cursor: not-allowed; }
   .energy-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; margin:12px 0; } .energy-grid > div { border:1px solid var(--vscode-panel-border); padding:10px; border-radius:4px; } .energy-grid dt { color:var(--vscode-descriptionForeground); font-size:12px; } .energy-grid dd { margin:6px 0 0; font-weight:600; } #energy-timeline { max-height:220px; overflow:auto; white-space:pre-wrap; }
+  .visual-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin:12px 0; } .visual-grid > div { border:1px solid var(--vscode-panel-border); padding:8px; border-radius:4px; } .visual-grid canvas { width:100%; max-width:480px; }
   .notice { margin: 18px auto 0; max-width: 640px; text-align: center; color: var(--vscode-descriptionForeground); line-height: 1.5; }
   @media (max-width: 460px) { body { padding: 10px; } main { margin-top: 18px; } .module { border-width: 1px; } .display { border-width: 1px; } .key i { border-width: 0; } }
   ${appearanceStyles}
@@ -328,6 +329,17 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 </div>
 <p>Use OK twice to eject. Cleanup pending is not safe to remove; restore cleanup and retry. Reinsertion after intentional ejection stays unmounted until explicit reconnect. Invalid metadata appears as N/D. Read failures exercise actual local file reads, not physical hardware. Restart restores the isolated demo.</p>
 </details>
+<details class="zoom-panel" id="test-replay">
+<summary>Test replay (RAM-only simulator)</summary>
+<p>Start the normal demo, unlock it manually and open the launcher. Replay six predefined direction keys, one after each acknowledged frame. No text, PIN, commands or input history are recorded or replayed. Keep the panel visible; any manual simulator input cancels the remaining sequence.</p>
+<div aria-label="Predefined navigation test sequences">
+<button type="button" id="replay-vertical" disabled>Down / up ×3</button>
+<button type="button" id="replay-horizontal" disabled>Right / left ×3</button>
+<button type="button" id="replay-cancel" disabled>Cancel replay</button>
+</div>
+<p id="replay-status" role="status">Start the normal RAM-only demo.</p>
+<p>Completion counts acknowledged simulator responses, not physical hardware validation.</p>
+</details>
 <details class="zoom-panel" id="performance-lab">
 <summary>Performance laboratory (BSST-018)</summary>
 <p>Stop other sessions first. Start a repeatable, isolated native menu benchmark: 24 alternating down/up requests; the first four warm up the bridge. No hardware, files or network are used by the workload.</p>
@@ -336,6 +348,20 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 <pre id="performance-latest" aria-label="Latest benchmark"></pre>
 <pre id="performance-previous" aria-label="Previous benchmark"></pre>
 <p>Keyboard response is host pipe request to decoded LCD frame, not physical latency. Native dispatch includes the menu operation and local task polling; native render includes RGB565 framebuffer and diagnostics encoding. Responses/s is sequential bridge throughput, not FPS of the 3D model. Memory is the bridge process peak resident/working set, not ESP RAM. Physical LCD latency, current and memory: N/D. Restart repeats the same workload; stop and rebuild to compare a new binary on this computer. Comparisons are local, retained only in this Studio session, and use the same workload and units. Avoid other heavy tasks for a fair comparison.</p>
+</details>
+<details class="zoom-panel" id="visual-lab">
+<summary>Visual regression laboratory</summary>
+<p>Compare exact 240 &times; 135 native RGB565 pixels. Navigate the RAM-only demo with arrows, Enter and Escape; typing any text disables captures until restart. Keep this panel open while stopping and rebuilding the bridge to compare versions. No snapshots are written to disk.</p>
+<button type="button" data-action="visualBaseline" disabled>Set baseline</button>
+<button type="button" data-action="visualCurrent" disabled>Capture current</button>
+<button type="button" id="visual-clear">Clear snapshots</button>
+<p id="visual-status" role="status">No baseline. Start the isolated demo.</p>
+<div class="visual-grid">
+<div><strong>Baseline</strong><canvas id="visual-baseline" width="240" height="135" aria-label="Baseline framebuffer"></canvas></div>
+<div><strong>Current</strong><canvas id="visual-current" width="240" height="135" aria-label="Current framebuffer"></canvas></div>
+<div><strong>Changed pixels</strong><canvas id="visual-diff" width="240" height="135" aria-label="Changed pixels in orange"></canvas></div>
+</div>
+<p>Orange means a changed pixel, black means unchanged. Dynamic clocks, cursors and different selected menus count as changes. Compare the same screen and state; this is not physical LCD validation.</p>
 </details>
 <details class="zoom-panel" id="recovery-lab">
 <summary>Recovery laboratory (BSST-016)</summary>

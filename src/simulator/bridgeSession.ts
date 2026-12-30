@@ -10,6 +10,7 @@ import {
 import { type EnergyCommand, isEnergyCommand } from './energy';
 import { type PerformanceResult, PerformanceRun } from './performance';
 import { isStorageCommand, type StorageCommand } from './storage';
+import { type ReplayPreset, TestReplay } from './testReplay';
 
 export type BridgeStatus =
   'stopped' | 'starting' | 'running' | 'stopping' | 'error';
@@ -67,6 +68,7 @@ export class BridgeSession {
   private benchmark = new PerformanceRun();
   private requestStarted: number | undefined;
   private mode: BridgeMode = 'diagnostics';
+  private replay = new TestReplay();
 
   constructor(
     private readonly status: (status: BridgeStatus) => void,
@@ -86,6 +88,7 @@ export class BridgeSession {
   }
   setVisible(visible: boolean): void {
     this.visible = visible;
+    if (!visible) this.cancelReplay();
     if (!visible && this.mode === 'performance' && !this.benchmark.done) {
       this.benchmark.cancel();
       this.results();
@@ -100,6 +103,7 @@ export class BridgeSession {
   start(command: string, cwd: string, mode: BridgeMode = 'diagnostics'): void {
     if (this.child) return;
     this.reader = new FrameReader();
+    this.replay = new TestReplay();
     this.mode = mode;
     this.benchmark = new PerformanceRun();
     this.requestStarted = undefined;
@@ -136,8 +140,48 @@ export class BridgeSession {
         !this.queue.length &&
         !(this.mode === 'performance' && this.benchmark.done)
       )
-        this.request(1);
+        this.poll();
     }, 250);
+  }
+
+  get replaySnapshot() {
+    return { ...this.replay.snapshot, available: this.replayAvailable() };
+  }
+  private replayAvailable(): boolean {
+    const snapshot = this.reader.diagnostics;
+    return (
+      this.mode === 'diagnostics' &&
+      this.visible &&
+      this.current === 'running' &&
+      !!snapshot &&
+      !snapshot.bootStep &&
+      !snapshot.faults &&
+      !snapshot.degraded
+    );
+  }
+  startReplay(preset: ReplayPreset): boolean {
+    return (
+      this.replayAvailable() && !this.queue.length && this.replay.start(preset)
+    );
+  }
+  cancelReplay(): void {
+    this.replay.cancel();
+  }
+  private observeReplay(): void {
+    if (!this.replayAvailable()) this.cancelReplay();
+    this.replay.acknowledge();
+  }
+  private poll(): void {
+    if (!this.replayAvailable()) this.cancelReplay();
+    const key = this.replay.next();
+    if (key !== undefined) this.request(key);
+    else if (!this.replay.active) this.request(1);
+  }
+
+  private enqueue(code: number): void {
+    this.cancelReplay();
+    this.queue.push(code);
+    this.drain();
   }
 
   key(code: number): void {
@@ -149,8 +193,7 @@ export class BridgeSession {
       this.queue.length >= 16
     )
       return;
-    this.queue.push(code);
-    this.drain();
+    this.enqueue(code);
   }
 
   diagnostic(code: DiagnosticCommand): void {
@@ -166,8 +209,7 @@ export class BridgeSession {
       this.queue.length >= 16
     )
       return;
-    this.queue.push(code);
-    this.drain();
+    this.enqueue(code);
   }
 
   energy(code: EnergyCommand): void {
@@ -188,13 +230,13 @@ export class BridgeSession {
       this.queue.length >= 16
     )
       return;
-    this.queue.push(code);
-    this.drain();
+    this.enqueue(code);
   }
 
   stop(): Promise<void> {
     if (!this.child) return this.closed;
     if (this.current !== 'stopping' && this.current !== 'error') {
+      this.cancelReplay();
       this.change('stopping');
       this.clear();
       this.child.kill();
@@ -203,6 +245,7 @@ export class BridgeSession {
   }
 
   private clear(): void {
+    this.cancelReplay();
     clearInterval(this.timer);
     clearTimeout(this.deadline);
     this.queue.length = 0;
@@ -212,6 +255,7 @@ export class BridgeSession {
   private fail(): void {
     if (!this.child || this.current === 'stopping' || this.current === 'error')
       return;
+    this.cancelReplay();
     this.change('error');
     this.clear();
     this.child.kill();
@@ -249,6 +293,7 @@ export class BridgeSession {
       clearTimeout(this.deadline);
       this.awaiting = false;
       if (this.current === 'starting') this.change('running');
+      this.observeReplay();
       if (this.reader.diagnostics) this.frame(frame, this.reader.diagnostics);
       else this.frame(frame);
       this.advanceBenchmark(receivedAt);

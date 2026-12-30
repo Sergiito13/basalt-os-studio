@@ -62,14 +62,17 @@ function state(value) {
       : !running;
   }
   for (const button of keys) button.disabled = !running || benchmarkMode || button.dataset.key === 'unsupported';
+  for (const button of controls) if (button.dataset.action.startsWith('visual')) button.disabled = true;
   if (!running) { context.clearRect(0,0,240,135); zoomContext.clearRect(0,0,240,135); shift = fn = false; modifiers(); }
 }
 function modifiers() {
   document.getElementById('shift').setAttribute('aria-pressed',String(shift));
   document.getElementById('fn').setAttribute('aria-pressed',String(fn));
 }
-function draw(encoded) {
-  if (!running || typeof encoded !== 'string' || encoded.length !== 86400) return;
+function drawFrame(encoded, target) {
+  if (!target || typeof encoded !== 'string' || encoded.length !== 86400) return;
+  const context = target.getContext('2d');
+  if (!context) return;
   let bytes;
   try { bytes = atob(encoded); } catch { state('error'); return; }
   if (bytes.length !== 64800) return;
@@ -82,8 +85,8 @@ function draw(encoded) {
     image.data[j+3] = 255;
   }
   context.putImageData(image,0,0);
-  mirror();
 }
+function draw(encoded) { if (running) { drawFrame(encoded,canvas); mirror(); } }
 function send(code) {
   if (running && !benchmarkMode) api.postMessage({type:'key',code});
 }
@@ -255,7 +258,40 @@ function showPerformance(data) {
   text('performance-latest', data.latest ? 'LATEST\\n'+performanceReport(data.latest) : '');
   text('performance-previous', data.previous ? 'PREVIOUS\\n'+performanceReport(data.previous) : '');
 }
+document.getElementById('visual-clear')?.addEventListener('click',()=>api.postMessage({type:'visualClear'}));
+function visualSnapshot(id, frame) {
+  const view = document.getElementById(id);
+  if (!view) return;
+  if (frame) drawFrame(frame,view);
+  else view.getContext('2d')?.clearRect(0,0,240,135);
+}
+function showVisual(data) {
+  visualSnapshot('visual-baseline',data.baseline);
+  visualSnapshot('visual-current',data.current);
+  visualSnapshot('visual-diff',data.result?.diff);
+  text('visual-status', (data.result ? data.result.changed+' / 32400 changed pixels ('+(data.result.changed*100/32400).toFixed(2)+'%)' : data.baseline ? 'Baseline ready. Capture the matching screen.' : 'No baseline.') + (!data.allowed ? ' | Capture unavailable; wait for boot or start a fresh demo.' : ''));
+  for (const button of controls) {
+    if (button.dataset.action === 'visualBaseline') button.disabled = !running || !data.allowed;
+    if (button.dataset.action === 'visualCurrent') button.disabled = !running || !data.allowed || !data.baseline;
+  }
+}
+const replayVertical = document.getElementById('replay-vertical');
+const replayHorizontal = document.getElementById('replay-horizontal');
+const replayCancel = document.getElementById('replay-cancel');
+replayVertical?.addEventListener('click',()=>api.postMessage({type:'replayVertical'}));
+replayHorizontal?.addEventListener('click',()=>api.postMessage({type:'replayHorizontal'}));
+replayCancel?.addEventListener('click',()=>api.postMessage({type:'cancelReplay'}));
+function showReplay(replay) {
+  const active = replay?.status === 'running';
+  if (replayVertical) replayVertical.disabled = !replay?.available || active;
+  if (replayHorizontal) replayHorizontal.disabled = !replay?.available || active;
+  if (replayCancel) replayCancel.disabled = !active;
+  text('replay-status', replay?.total ? replay.status+' - '+replay.completed+'/'+replay.total+' acknowledged' :
+    replay?.available ? 'Ready - open the launcher and choose a sequence.' : 'Start the normal RAM-only demo.');
+}
 window.addEventListener('message', ({data}) => {
+  if (data?.type === 'visual') showVisual(data);
+  if (data?.type === 'diagnostics') showReplay(data.replay);
   if (data?.type === 'performance') showPerformance(data);
   if (data?.type === 'diagnostics') showEnergy(data.snapshot,data.timeline);
   if (data?.type === 'diagnostics') showStorage(data.snapshot);

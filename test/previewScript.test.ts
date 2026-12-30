@@ -104,7 +104,21 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   const storageStatus = { textContent: '' },
     storageTotal = { textContent: '' },
     storageUsed = { textContent: '' };
+  const visualBaseline = button({ action: 'visualBaseline' });
+  const visualCurrent = button({ action: 'visualCurrent' });
+  const visualClear = button({});
+  const visualStatus = { textContent: '' };
+  const visualContext = {
+    clearRect: vi.fn(),
+    createImageData: vi.fn(() => ({
+      data: new Uint8ClampedArray(240 * 135 * 4),
+    })),
+    putImageData: vi.fn(),
+  };
+  const visualCanvas = { getContext: () => visualContext };
   const controls = [
+      visualBaseline,
+      visualCurrent,
       start,
       stop,
       restart,
@@ -116,8 +130,21 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
       perfStart,
     ],
     keys = [shift, fn, letter, down, one];
+  const replayVertical = button({}),
+    replayHorizontal = button({}),
+    replayCancel = button({});
+  const replayStatus = { textContent: '' };
   const elements = new Map<string, unknown>([
+    ['visual-clear', visualClear],
+    ['visual-status', visualStatus],
+    ['visual-baseline', visualCanvas],
+    ['visual-current', visualCanvas],
+    ['visual-diff', visualCanvas],
     ['lcd', canvas],
+    ['replay-vertical', replayVertical],
+    ['replay-horizontal', replayHorizontal],
+    ['replay-cancel', replayCancel],
+    ['replay-status', replayStatus],
     ['zoom-lcd', zoomCanvas],
     ['zoom', zoomSelector],
     ['zoom-panel', zoomPanel],
@@ -178,6 +205,32 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   });
   const emit = (data: unknown) => windowListeners.get('message')?.({ data });
   expect(messages).toHaveBeenCalledWith({ type: 'ready' });
+  emit({
+    type: 'diagnostics',
+    replay: { available: true, status: 'idle', completed: 0, total: 0 },
+  });
+  expect(replayVertical.disabled).toBe(false);
+  expect(replayCancel.disabled).toBe(true);
+  trigger(replayVertical, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'replayVertical' });
+  trigger(replayHorizontal, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'replayHorizontal' });
+  emit({
+    type: 'diagnostics',
+    replay: { available: true, status: 'running', completed: 2, total: 6 },
+  });
+  expect(replayVertical.disabled).toBe(true);
+  expect(replayHorizontal.disabled).toBe(true);
+  expect(replayCancel.disabled).toBe(false);
+  expect(replayStatus.textContent).toContain('2/6 acknowledged');
+  trigger(replayCancel, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'cancelReplay' });
+  emit({
+    type: 'diagnostics',
+    replay: { available: false, status: 'cancelled', completed: 2, total: 6 },
+  });
+  expect(replayCancel.disabled).toBe(true);
+  expect(replayStatus.textContent).toContain('cancelled');
   trigger(perfStart, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'startPerformance' });
   const d = { p50: 1, p95: 2, max: 3 };
@@ -273,6 +326,31 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   start.listeners.get('click')?.({});
   expect(messages).toHaveBeenCalledWith({ type: 'start' });
   emit({ type: 'status', status: 'running' });
+  expect(visualBaseline.disabled).toBe(true);
+  emit({ type: 'visual', allowed: true });
+  expect(visualBaseline.disabled).toBe(false);
+  expect(visualCurrent.disabled).toBe(true);
+  trigger(visualBaseline, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'visualBaseline' });
+  const raw = Buffer.alloc(64800).toString('base64');
+  emit({
+    type: 'visual',
+    allowed: true,
+    baseline: raw,
+    current: raw,
+    result: { changed: 324, diff: raw },
+  });
+  expect(visualContext.putImageData).toHaveBeenCalledTimes(3);
+  expect(visualStatus.textContent).toContain(
+    '324 / 32400 changed pixels (1.00%)',
+  );
+  expect(visualCurrent.disabled).toBe(false);
+  trigger(visualCurrent, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'visualCurrent' });
+  emit({ type: 'visual', allowed: false, baseline: raw });
+  expect(visualCurrent.disabled).toBe(true);
+  trigger(visualClear, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'visualClear' });
   expect(hardwareStart.disabled).toBe(true);
   const h = { step: 0, pixels: 0, keyboard: 0, keys: 0, ready: true };
   const show = (hardwareState: typeof h) =>
