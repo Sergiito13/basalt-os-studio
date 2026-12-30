@@ -39,6 +39,8 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
         { command: studioIds.selectFirmware },
         { command: studioIds.compareFirmware },
         { command: studioIds.memoryAnalyzer },
+        { command: studioIds.recoveryPackage },
+        { command: studioIds.exportRecoveryPackage },
         { command: studioIds.deleteFirmware },
         { command: studioIds.clearFirmwareHistory },
         { command: studioIds.buildHost },

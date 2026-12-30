@@ -170,7 +170,7 @@ it('executes the fixed capture with a local synthetic runner, preserving exit an
   }
 });
 
-it('copies only the app from the fresh successful disposable result, preserving original bytes and exit', async () => {
+it('copies only fixed recovery artifacts from the fresh successful disposable result, preserving original bytes and exit', async () => {
   await mkdir(join(root, 'tools'));
   await mkdir(join(root, 'firmware', 'cardputer-adv'), { recursive: true });
   await mkdir(join(root, 'result'));
@@ -187,6 +187,16 @@ it('copies only the app from the fresh successful disposable result, preserving 
   );
   const payload = Buffer.from([1, 2, 3, 4]);
   await writeFile(app, payload);
+  const build = join(root, 'basalt-adv.12345678', 'build');
+  await mkdir(join(build, 'bootloader'));
+  await mkdir(join(build, 'partition_table'));
+  await writeFile(join(build, 'bootloader', 'bootloader.bin'), payload);
+  await writeFile(
+    join(build, 'partition_table', 'partition-table.bin'),
+    payload,
+  );
+  await writeFile(join(build, 'flasher_args.json'), '{}');
+  await writeFile(join(build, 'private.txt'), 'must not copy');
   await writeFile(join(root, 'tools', 'check-cardputer.sh'), 'exit 0\n');
   const plan = await planBuild(root, process.platform, 'interactive', () =>
     Promise.resolve('sha256:' + 'a'.repeat(64)),
@@ -227,6 +237,18 @@ it('copies only the app from the fresh successful disposable result, preserving 
       payload,
     );
     expect(await readFile(app)).toEqual(payload);
+    expect(await readFile(join(root, 'result', 'bootloader.bin'))).toEqual(
+      payload,
+    );
+    expect(await readFile(join(root, 'result', 'partition-table.bin'))).toEqual(
+      payload,
+    );
+    expect(
+      await readFile(join(root, 'result', 'flasher_args.json'), 'utf8'),
+    ).toBe('{}');
+    await expect(
+      readFile(join(root, 'result', 'private.txt')),
+    ).rejects.toThrow();
   } finally {
     await cleanupResult(plan.result);
   }

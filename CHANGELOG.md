@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recovery package manager - verify and export bootloader, partition table and application from authorized ADV builds, using generated flash metadata and a local versioned manifest. No device operation.
+
 - BSST-022 - RAM-only read-only serial analyzer with explicit severity markers, literal search, bounded live/demo views and explicit filtered local export.
 
 - BSST-020 - retain successful Cardputer ADV application binaries locally with version, source observations, SHA-256, explicit selection and safe deletion; no automatic flash.
