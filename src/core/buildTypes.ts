@@ -42,6 +42,7 @@ export type BuildRecord = {
   name: string;
   operation: BuildOperation;
   status: BuildStatus;
+  observedAt?: number;
   exitCode?: number;
   reason?: string;
   firmware?: FirmwareMetrics;

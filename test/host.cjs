@@ -401,6 +401,57 @@ async function verifySetupPanel() {
     wizard.dispose();
   }
 }
+
+async function verifyDiagnosticPanel() {
+  const {
+    DiagnosticReportPanel,
+  } = require('../dist/views/diagnosticReportPanel.js');
+  const { FirmwareHistory } = require('../dist/build/firmwareHistory.js');
+  const { FirmwareArchive } = require('../dist/build/firmwareArchive.js');
+  const report = new DiagnosticReportPanel(
+    new FirmwareArchive(undefined),
+    new FirmwareHistory(),
+    () => [],
+    () => undefined,
+    () => undefined,
+    {
+      profile: () => Promise.resolve('diagnostics'),
+      sections: () =>
+        Promise.resolve(['firmware', 'build', 'simulation', 'physical']),
+      firmware: () => Promise.resolve(undefined),
+    },
+  );
+  const tabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter(
+        (tab) =>
+          tab.label === 'BasaltOS diagnostic report' &&
+          tab.input instanceof vscode.TabInputWebview,
+      );
+  try {
+    await report.open();
+    await report.open();
+    const deadline = Date.now() + 5000;
+    while (!tabs().length && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(tabs().length, 1, 'Expected one real diagnostic report panel');
+    const capture = process.env.BSST_REPORT_HOST_CAPTURE;
+    if (capture) {
+      // Optional local evidence window; no screenshot is simulated here.
+      console.log(
+        'Diagnostic report panel ready for capture. All sources unavailable in this demo fixture.',
+      );
+      await new Promise((resolve) => setTimeout(resolve, 15000));
+    }
+    await vscode.window.tabGroups.close(tabs());
+    console.log(
+      'Actual VS Code diagnostic report opened, reused and closed; no device or build started.',
+    );
+  } finally {
+    report.dispose();
+  }
+}
 async function verifyPhysicalPanel() {
   const { PhysicalLab } = require('../dist/views/physicalLab.js');
   const { FirmwareHistory } = require('../dist/build/firmwareHistory.js');
@@ -457,6 +508,7 @@ async function verifySerialAnalyzer() {
 async function verifyDevicePanels() {
   if (process.env.BSST_SETUP_HOST === '1') await verifySetupPanel();
   if (process.env.BSST_PHYSICAL_HOST === '1') await verifyPhysicalPanel();
+  if (process.env.BSST_REPORT_HOST === '1') await verifyDiagnosticPanel();
 }
 exports.run = async function () {
   const extension = vscode.extensions.getExtension(
@@ -488,6 +540,7 @@ exports.run = async function () {
   }
   assert.ok(commands.includes('basaltStudio.device.setup'));
   assert.ok(commands.includes('basaltStudio.device.physicalLab'));
+  assert.ok(commands.includes('basaltStudio.device.diagnosticReport'));
   assert.ok(commands.includes('basaltStudio.firmware.select'));
   assert.ok(commands.includes('basaltStudio.firmware.compare'));
   assert.ok(commands.includes('basaltStudio.firmware.delete'));

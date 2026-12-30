@@ -172,6 +172,12 @@
         "icon": "$(beaker)"
       },
       {
+        "title": "Diagnostic report",
+        "command": "basaltStudio.device.diagnosticReport",
+        "category": "BasaltOS Studio",
+        "icon": "$(file-text)"
+      },
+      {
         "title": "Configure/build Cardputer ADV firmware",
         "command": "basaltStudio.firmware.build",
         "category": "BasaltOS Studio",
