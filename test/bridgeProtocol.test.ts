@@ -44,6 +44,9 @@ it('validates message shapes and only accepts enumerated input', () => {
     'startRecoveryCorrupt',
     'startRecoveryStable',
     'startCapabilities',
+    'visualBaseline',
+    'visualCurrent',
+    'visualClear',
   ])
     expect(previewAction({ type })).toEqual({ type });
   for (const code of [8, 9, 13, 27, 32, 126, 128, 134]) {

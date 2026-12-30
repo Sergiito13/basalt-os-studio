@@ -56,6 +56,9 @@ const controlActions = [
   'stop',
   'restart',
   'exportDiagnostics',
+  'visualBaseline',
+  'visualCurrent',
+  'visualClear',
 ] as const;
 type ControlAction = (typeof controlActions)[number];
 

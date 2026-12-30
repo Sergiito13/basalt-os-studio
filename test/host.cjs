@@ -322,6 +322,17 @@ async function verifyBridgeRoot(bridgeRoot) {
     while (frames.at(-1) === before && Date.now() < deadline)
       await new Promise((resolve) => setTimeout(resolve, 10));
     assert.ok(frames.at(-1) !== before, 'Expected real menu navigation');
+    const { VisualRegression } = require('../dist/simulator/visualRegression');
+    const visual = new VisualRegression();
+    visual.start('real bridge fixture');
+    assert.equal(visual.capture('baseline', before), true);
+    assert.equal(visual.capture('current', frames.at(-1)), true);
+    assert.ok(visual.result.changed > 0 && visual.result.changed < 32400);
+    console.log(
+      'Genuine RGB565 comparison: ' +
+        visual.result.changed +
+        ' changed pixels.',
+    );
     await session.stop();
     assert.equal(session.active, false);
     frames = [];
