@@ -198,6 +198,12 @@ export function buildTreeItems(
     ),
     item('Compare saved firmware', 'diff', studioIds.compareFirmware),
     item('Memory and partitions', 'dashboard', studioIds.memoryAnalyzer),
+    item('Recovery packages', 'archive', studioIds.recoveryPackage),
+    item(
+      'Export verified recovery package',
+      'export',
+      studioIds.exportRecoveryPackage,
+    ),
     item('Delete saved firmware', 'trash', studioIds.deleteFirmware),
     item('Clear firmware history', 'trash', studioIds.clearFirmwareHistory),
     item('Build host targets', 'tools', studioIds.buildHost),

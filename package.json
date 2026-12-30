@@ -208,6 +208,18 @@
         "icon": "$(dashboard)"
       },
       {
+        "title": "Recovery packages",
+        "command": "basaltStudio.firmware.recoveryPackage",
+        "category": "BasaltOS Studio",
+        "icon": "$(archive)"
+      },
+      {
+        "title": "Export verified recovery package",
+        "command": "basaltStudio.firmware.exportRecoveryPackage",
+        "category": "BasaltOS Studio",
+        "icon": "$(export)"
+      },
+      {
         "title": "Delete saved firmware",
         "command": "basaltStudio.firmware.delete",
         "category": "BasaltOS Studio",

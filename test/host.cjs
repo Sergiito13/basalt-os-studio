@@ -546,7 +546,124 @@ async function verifyMemoryPanel() {
     'Memory analyzer native panel opened with bounded synthetic build evidence; no task or device access.',
   );
 }
+async function verifyRecoveryPanel() {
+  const { createHash } = require('node:crypto');
+  const { mkdir } = require('node:fs/promises');
+  const { FirmwareArchive } = require('../dist/build/firmwareArchive.js');
+  const { openRecovery } = require('../dist/views/recoveryManager.js');
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  assert.ok(folder, 'Expected recognized disposable recovery fixture');
+  const tmp = await mkdtemp(join(tmpdir(), 'studio-recovery-host-'));
+  function image(project) {
+    const b = Buffer.alloc(304);
+    b[0] = 0xe9;
+    b[1] = 1;
+    b.writeUInt16LE(9, 12);
+    b[23] = 1;
+    b.writeUInt32LE(256, 28);
+    b.writeUInt32LE(0xabcd5432, 32);
+    b.write('synthetic-not-flashable', 48);
+    b.write(project, 80);
+    let sum = 0xef;
+    for (const byte of b.subarray(32, 288)) sum ^= byte;
+    b[303] = sum;
+    return Buffer.concat([b, createHash('sha256').update(b).digest()]);
+  }
+  const app = image('basalt_cardputer_adv'),
+    boot = image('bootloader');
+  const partition = Buffer.alloc(0xc00, 0xff);
+  function entry(i, type, subtype, offset, size, label) {
+    const at = i * 32;
+    partition.fill(0, at, at + 32);
+    partition.writeUInt16LE(0x50aa, at);
+    partition[at + 2] = type;
+    partition[at + 3] = subtype;
+    partition.writeUInt32LE(offset, at + 4);
+    partition.writeUInt32LE(size, at + 8);
+    partition.write(label, at + 12);
+  }
+  const capacity = 0x280000;
+  entry(0, 1, 2, 0x9000, 0x6000, 'nvs');
+  entry(1, 1, 1, 0xf000, 0x1000, 'phy_init');
+  entry(2, 0, 0, 0x10000, capacity, 'factory');
+  partition.writeUInt16LE(0xebeb, 96);
+  createHash('md5')
+    .update(partition.subarray(0, 96))
+    .digest()
+    .copy(partition, 112);
+  try {
+    const result = join(tmp, 'result');
+    await mkdir(result);
+    await writeFile(join(result, 'application.bin'), app);
+    await writeFile(join(result, 'bootloader.bin'), boot);
+    await writeFile(join(result, 'partition-table.bin'), partition);
+    await writeFile(
+      join(result, 'flasher_args.json'),
+      JSON.stringify({
+        flash_files: {
+          '0x0': 'bootloader/bootloader.bin',
+          '0x8000': 'partition_table/partition-table.bin',
+          '0x10000': 'basalt_cardputer_adv.bin',
+        },
+        flash_settings: {
+          flash_size: '8MB',
+          flash_mode: 'dio',
+          flash_freq: '80m',
+        },
+        extra_esptool_args: { chip: 'esp32s3' },
+      }),
+    );
+    const archive = new FirmwareArchive(join(tmp, 'storage'));
+    const project = folder.uri.toString();
+    assert.equal(
+      await archive.capture({
+        project,
+        profile: 'interactive',
+        result,
+        firmware: {
+          image: app.length,
+          capacity,
+          remaining: capacity - app.length,
+          minimum: 32768,
+        },
+      }),
+      'saved',
+    );
+    const saved = (await archive.list(project)).entries[0];
+    assert.equal((await archive.recovery(project, saved)).state, 'verified');
+    await openRecovery(archive, false, (options) =>
+      Promise.resolve(options[0]),
+    );
+    const tabs = () =>
+      vscode.window.tabGroups.all
+        .flatMap((group) => group.tabs)
+        .filter(
+          (tab) =>
+            tab.label === 'Recovery packages' &&
+            tab.input instanceof vscode.TabInputWebview,
+        );
+    const deadline = Date.now() + 5000;
+    while (!tabs().length && Date.now() < deadline)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(tabs().length, 1, 'Expected real recovery manager panel');
+    if (process.env.BSST_RECOVERY_CAPTURE === '1') {
+      console.log(
+        'Recovery package panel ready for capture — synthetic fixture, not flashable.',
+      );
+      await new Promise((resolve) => setTimeout(resolve, 15000));
+    }
+    await vscode.window.tabGroups.close(tabs());
+    console.log(
+      'Native recovery manager inspected three verified synthetic files; no device access.',
+    );
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
 async function verifyDevicePanels() {
+  if (process.env.BSST_RECOVERY_PACKAGE_HOST === '1')
+    await verifyRecoveryPanel();
   if (process.env.BSST_MEMORY_HOST === '1') await verifyMemoryPanel();
   if (process.env.BSST_SETUP_HOST === '1') await verifySetupPanel();
   if (process.env.BSST_PHYSICAL_HOST === '1') await verifyPhysicalPanel();
@@ -586,6 +703,8 @@ exports.run = async function () {
   assert.ok(commands.includes('basaltStudio.firmware.select'));
   assert.ok(commands.includes('basaltStudio.firmware.compare'));
   assert.ok(commands.includes('basaltStudio.firmware.memoryAnalyzer'));
+  assert.ok(commands.includes('basaltStudio.firmware.recoveryPackage'));
+  assert.ok(commands.includes('basaltStudio.firmware.exportRecoveryPackage'));
   assert.ok(commands.includes('basaltStudio.firmware.delete'));
   assert.ok(commands.includes('basaltStudio.serial.analyzer'));
   await verifySerialAnalyzer();

@@ -13,6 +13,7 @@ import { FirmwareManager } from './views/firmwareManager';
 import { openMemoryAnalyzer } from './views/memoryAnalyzer';
 import { PhysicalLab } from './views/physicalLab';
 import { ProjectTree } from './views/projectTree';
+import { openRecovery } from './views/recoveryManager';
 import { SetupWizard } from './views/setupWizard';
 import { SimulatorPreview } from './views/simulatorPreview';
 import { readLocalMarker } from './workspace/localMarkers';
@@ -92,6 +93,12 @@ export function activate(
     center,
     ...center.commands(),
     ...firmwareManager.commands(),
+    vscode.commands.registerCommand(studioIds.recoveryPackage, () =>
+      openRecovery(archive),
+    ),
+    vscode.commands.registerCommand(studioIds.exportRecoveryPackage, () =>
+      openRecovery(archive, true),
+    ),
     vscode.commands.registerCommand(studioIds.memoryAnalyzer, () =>
       openMemoryAnalyzer(history, center.records()),
     ),

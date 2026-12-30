@@ -55,7 +55,7 @@ END {
 }'
 rc=\${PIPESTATUS[0]}
 # The official workflow uses one fresh /tmp/basalt-adv.XXXXXXXX directory.
-# Copy only its app image after a successful budget/configuration check.
+# Capture the app and known companion files only after successful budget/configuration check.
 if [ "$rc" -eq 0 ]; then
   shopt -s nullglob
   dirs=(/tmp/basalt-adv.????????)
@@ -66,6 +66,19 @@ if [ "$rc" -eq 0 ]; then
       if [ "$size" -gt 0 ] && [ "$size" -le 8388608 ]; then
         cp -- "$bin" /studio-result/application.bin || echo "Studio: application copy unavailable" >&2
       fi
+    fi
+    build="\${dirs[0]}/build"
+    if [ ! -L "$build/bootloader" ] && [ ! -L "$build/partition_table" ]; then
+      for spec in "bootloader/bootloader.bin:bootloader.bin:32768" "partition_table/partition-table.bin:partition-table.bin:4096" "flasher_args.json:flasher_args.json:16384"; do
+        IFS=: read -r source target limit <<< "$spec"
+        file="$build/$source"
+        if [ -f "$file" ] && [ ! -L "$file" ]; then
+          size=$(wc -c < "$file")
+          if [ "$size" -gt 0 ] && [ "$size" -le "$limit" ]; then
+            cp -- "$file" "/studio-result/$target" || echo "Studio: recovery companion unavailable" >&2
+          fi
+        fi
+      done
     fi
   fi
 fi
