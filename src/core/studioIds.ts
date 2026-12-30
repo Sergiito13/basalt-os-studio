@@ -9,6 +9,7 @@ export const studioIds = {
   buildFirmware: 'basaltStudio.firmware.build',
   cancelFirmware: 'basaltStudio.firmware.cancel',
   selectFirmware: 'basaltStudio.firmware.select',
+  compareFirmware: 'basaltStudio.firmware.compare',
   deleteFirmware: 'basaltStudio.firmware.delete',
   clearFirmwareHistory: 'basaltStudio.firmware.clearHistory',
   buildHost: 'basaltStudio.tests.buildHost',

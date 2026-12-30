@@ -46,3 +46,23 @@ workspace does not silently migrate its archive.
 
 No firmware build or device operation is initiated by browsing the archive.
 The physical ADV workflow remains pending actual hardware validation.
+
+## Compare archived firmware
+
+Choose **Compare saved firmware** under Firmware in the Control Center (or
+from the Command Palette). Select a baseline A and another successful saved
+ADV application B of the same workspace and profile. Both BINs are
+re-verified before the read-only, theme-aware report opens.
+
+The report shows the signed size delta B minus A, SHA-256, source commit
+and provenance, version, date, and build status. Identical sizes do not
+establish identical binaries. Matching hashes indicate identical archived
+application bytes, not identical build settings. New archive records also
+retain validated partition capacity, free bytes and minimum reserve from
+the originating successful build. Older records have no partition measurement:
+the report shows Unavailable without guessing from current history.
+Free-reserve deltas are available only for equal recorded capacities.
+
+The report is a snapshot, not a new verification or build. No flashing,
+serial operation, network access, automatic deletion or archive modification
+is performed by comparison.

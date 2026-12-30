@@ -50,6 +50,8 @@ const required = [
   'extension/dist/build/buildCenter.js',
   'extension/dist/build/firmwareHistory.js',
   'extension/dist/build/firmwareArchive.js',
+  'extension/dist/build/firmwareComparison.js',
+  'extension/dist/views/firmwareComparisonHtml.js',
   'extension/dist/build/buildSource.js',
   'extension/dist/views/firmwareManager.js',
   'extension/dist/views/buildTreeItems.js',
