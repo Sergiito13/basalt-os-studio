@@ -489,6 +489,7 @@ exports.run = async function () {
   assert.ok(commands.includes('basaltStudio.device.setup'));
   assert.ok(commands.includes('basaltStudio.device.physicalLab'));
   assert.ok(commands.includes('basaltStudio.firmware.select'));
+  assert.ok(commands.includes('basaltStudio.firmware.compare'));
   assert.ok(commands.includes('basaltStudio.firmware.delete'));
   assert.ok(commands.includes('basaltStudio.serial.analyzer'));
   await verifySerialAnalyzer();
@@ -571,6 +572,7 @@ exports.run = async function () {
       (item) => item.command?.command,
     );
     assert.ok(firmwareCommands.includes('basaltStudio.firmware.select'));
+    assert.ok(firmwareCommands.includes('basaltStudio.firmware.compare'));
     assert.ok(firmwareCommands.includes('basaltStudio.firmware.delete'));
     console.log(
       'BSST-020 native firmware tree exposes select/verify and explicit delete.',

@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 
 import { FirmwareArchive } from '../src/build/firmwareArchive';
 import { FirmwareManager } from '../src/views/firmwareManager';
+import { createdPanels } from './support/api';
 import { budget, image } from './support/firmware';
 
 vi.mock('vscode', async () => (await import('./support/api.js')).editorApi());
@@ -50,6 +51,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
+  createdPanels.length = 0;
   await rm(root, { recursive: true, force: true });
 });
 
@@ -96,5 +98,46 @@ it('rejects untrusted workspace, changed file and empty inventory', async () => 
   await manager.open(false);
   expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
     expect.stringContaining('storage full'),
+  );
+});
+
+it('compares two captured same-profile BINs through selection, verifies each and displays no paths', async () => {
+  const result = join(root, 'result');
+  const bytes = image('synthetic-2');
+  await writeFile(join(result, 'application.bin'), bytes);
+  await archive.capture({
+    project,
+    profile: 'interactive',
+    result,
+    firmware: budget(bytes),
+  });
+  await archive.capture({
+    project,
+    profile: 'smoke',
+    result,
+    firmware: budget(bytes),
+  });
+  const spy = vi.spyOn(archive, 'verify');
+  vi.mocked(vscode.window.showQuickPick).mockImplementation(async (items) => {
+    const choices = await items;
+    // The smoke record has no second candidate and is excluded.
+    expect(
+      choices.every((option) => option.label.includes('interactive')),
+    ).toBe(true);
+    return choices[0];
+  });
+  await manager.compare();
+  expect(spy).toHaveBeenCalledTimes(2);
+  expect(createdPanels[0]?.webview.html).toContain('Different hashes');
+  expect(createdPanels[0]?.webview.html).toContain('Free partition reserve');
+  expect(createdPanels[0]?.webview.html).not.toContain(root);
+  expect(vscode.tasks.executeTask).not.toHaveBeenCalled();
+  expect((await archive.list(project)).entries).toHaveLength(3);
+  const old = createdPanels.length;
+  spy.mockResolvedValueOnce({ state: 'invalid' });
+  await manager.compare();
+  expect(createdPanels).toHaveLength(old);
+  expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+    expect.stringContaining('Comparison cancelled'),
   );
 });

@@ -10,7 +10,11 @@ import {
 } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
-import { type FirmwareProfile, isFirmwareProfile } from '../core/buildTypes';
+import {
+  type FirmwareMetrics,
+  type FirmwareProfile,
+  isFirmwareProfile,
+} from '../core/buildTypes';
 import {
   inspectImage,
   maxArtifactBytes,
@@ -40,6 +44,7 @@ export type FirmwareEntry = {
   sha256: string;
   commit?: string;
   source: 'clean-at-boundaries' | 'dirty-or-changed' | 'unavailable';
+  firmware?: FirmwareMetrics;
 };
 
 type SaveResult = 'saved' | 'full' | 'invalid' | 'unavailable';
@@ -100,6 +105,20 @@ function readObject(bytes: Buffer): Record<string, unknown> | undefined {
     : undefined;
 }
 
+function manifestMetrics(
+  row: Record<string, unknown>,
+): Pick<FirmwareEntry, 'firmware'> | undefined {
+  if (row.firmware === undefined) return {};
+  const firmware = validFirmware(row.firmware);
+  if (
+    !firmware ||
+    firmware.image !== row.bytes ||
+    firmware.remaining < firmware.minimum
+  )
+    return undefined;
+  return { firmware };
+}
+
 function parseManifest(bytes: Buffer, id: string): FirmwareEntry | undefined {
   const row = readObject(bytes);
   if (!row || !identity(row, id) || !validProvenance(row)) return undefined;
@@ -110,6 +129,8 @@ function parseManifest(bytes: Buffer, id: string): FirmwareEntry | undefined {
     !stringField(row.sha256, hashPattern)
   )
     return undefined;
+  const metrics = manifestMetrics(row);
+  if (!metrics) return undefined;
   // Only validated schema values, never metadata-supplied paths.
   return {
     id,
@@ -122,6 +143,7 @@ function parseManifest(bytes: Buffer, id: string): FirmwareEntry | undefined {
     sha256: row.sha256,
     source: row.source as FirmwareEntry['source'],
     ...(typeof row.commit === 'string' ? { commit: row.commit } : {}),
+    ...metrics,
   };
 }
 
@@ -299,6 +321,7 @@ export class FirmwareArchive {
         sha256: sha256(bytes),
         version,
         ...provenance(input.before, input.after),
+        firmware,
       };
       await writeFile(join(folder, binName), bytes, {
         flag: 'wx',

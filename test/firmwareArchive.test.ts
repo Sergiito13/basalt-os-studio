@@ -223,3 +223,22 @@ it('observes source revision and dirty status without guessing a commit when Git
   );
   expect(await observeSource(root)).toMatchObject({ clean: true });
 });
+
+it('retains exact recorded partition metrics, supports legacy entries and rejects inconsistent metadata', async () => {
+  await capture();
+  const saved = await entry();
+  expect(saved.firmware).toEqual(firmware);
+  const path = join(storage, 'firmware-v1', saved.id, 'manifest.json');
+  const legacy = { ...saved };
+  delete legacy.firmware;
+  await writeFile(path, JSON.stringify(legacy));
+  const historical = await entry();
+  expect(historical.firmware).toBeUndefined();
+  expect((await archive.verify(project, historical)).state).toBe('verified');
+  await writeFile(
+    path,
+    JSON.stringify({ ...saved, firmware: { ...firmware, remaining: 1 } }),
+  );
+  expect((await archive.list(project)).entries).toHaveLength(0);
+  expect((await archive.verify(project, saved)).state).toBe('invalid');
+});

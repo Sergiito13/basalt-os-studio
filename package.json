@@ -190,6 +190,12 @@
         "icon": "$(archive)"
       },
       {
+        "title": "Compare saved firmware",
+        "command": "basaltStudio.firmware.compare",
+        "category": "BasaltOS Studio",
+        "icon": "$(diff)"
+      },
+      {
         "title": "Delete saved firmware",
         "command": "basaltStudio.firmware.delete",
         "category": "BasaltOS Studio",

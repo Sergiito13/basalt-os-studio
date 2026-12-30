@@ -196,6 +196,7 @@ export function buildTreeItems(
       'archive',
       studioIds.selectFirmware,
     ),
+    item('Compare saved firmware', 'diff', studioIds.compareFirmware),
     item('Delete saved firmware', 'trash', studioIds.deleteFirmware),
     item('Clear firmware history', 'trash', studioIds.clearFirmwareHistory),
     item('Build host targets', 'tools', studioIds.buildHost),
