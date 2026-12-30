@@ -24,11 +24,13 @@ import {
   cleanupResult,
   readDiramMetrics,
   readFirmwareMetrics,
+  readMemorySections,
   readTestMetrics,
 } from './buildResults';
 import { type BuildSource, observeSource } from './buildSource';
 import type { FirmwareArchive } from './firmwareArchive';
 import { FirmwareHistory } from './firmwareHistory';
+import { consistentMemorySections } from './memorySections';
 
 type Run = {
   id: string;
@@ -279,7 +281,15 @@ export class BuildCenter implements vscode.Disposable {
     if (isFirmwareProfile(run.operation)) {
       const firmware = await readFirmwareMetrics(run.result);
       const diram = await readDiramMetrics(run.result);
-      return { ...(firmware ? { firmware } : {}), ...(diram ? { diram } : {}) };
+      const memory = consistentMemorySections(
+        await readMemorySections(run.result),
+        diram,
+      );
+      return {
+        ...(firmware ? { firmware } : {}),
+        ...(diram ? { diram } : {}),
+        ...(memory ? { memory } : {}),
+      };
     }
     const tests = await readTestMetrics(run.result);
     return tests ? { tests } : {};

@@ -8,8 +8,9 @@ const simulate = process.argv.includes('--simulator');
 const buildCenter = process.argv.includes('--build-center');
 const setup = process.argv.includes('--setup');
 const physical = process.argv.includes('--physical-lab');
+const memory = process.argv.includes('--memory-analyzer');
 const fixture =
-  simulate || buildCenter || setup || physical
+  simulate || buildCenter || setup || physical || memory
     ? await mkdtemp(join(tmpdir(), 'basalt-task-host-'))
     : undefined;
 try {
@@ -55,6 +56,7 @@ try {
       ...(fixture && buildCenter ? { BSST_BUILD_HOST_FIXTURE: fixture } : {}),
       ...(fixture && setup ? { BSST_SETUP_HOST: '1' } : {}),
       ...(fixture && physical ? { BSST_PHYSICAL_HOST: '1' } : {}),
+      ...(fixture && memory ? { BSST_MEMORY_HOST: '1' } : {}),
       ...(process.env.BSST_PERFORMANCE_HOST === '1'
         ? { BSST_PERFORMANCE_HOST: '1' }
         : {}),

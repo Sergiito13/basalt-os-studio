@@ -121,7 +121,7 @@ it('executes the fixed capture with a local synthetic runner, preserving exit an
   );
   await writeFile(
     join(root, 'tools', 'check-cardputer.sh'),
-    "printf '%s\n' 'Factory app: 101 / 100 bytes, free -1 bytes (-1.00%); minimum 10 bytes' '| DIRAM | 25 | 25 | 75 | 100 |' 'Other log line'; exit 7\n",
+    "printf '%s\n' 'Factory app: 101 / 100 bytes, free -1 bytes (-1.00%); minimum 10 bytes' 'Memory Type Usage Summary' '| Memory Type/Section | Used [bytes] | Used [%] | Remain [bytes] | Total [bytes] |' '│ DIRAM │ 25 │ 25 │ 75 │ 100 │' '│ .text │ 25 │ 25 │ │ │' 'Total image size: 101 bytes' 'Other log line'; exit 7\n",
   );
   const plan = await planBuild(root, process.platform, 'interactive', () =>
     Promise.resolve('sha256:' + 'a'.repeat(64)),
@@ -159,7 +159,12 @@ it('executes the fixed capture with a local synthetic runner, preserving exit an
     );
     expect(
       (await readFile(join(root, 'result', 'diram.txt'), 'utf8')).trim(),
-    ).toBe('| DIRAM | 25 | 25 | 75 | 100 |');
+    ).toBe('│ DIRAM │ 25 │ 25 │ 75 │ 100 │');
+    expect(
+      (
+        await readFile(join(root, 'result', 'memory-sections.txt'), 'utf8')
+      ).trim(),
+    ).toBe('│ DIRAM │ 25 │ 25 │ 75 │ 100 │\n│ .text │ 25 │ 25 │ │ │');
   } finally {
     await cleanupResult(plan.result);
   }

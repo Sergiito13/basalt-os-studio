@@ -6,7 +6,13 @@ import {
   type FirmwareMetrics,
   type FirmwareProfile,
   isFirmwareProfile,
+  type MemoryRegion,
+  recordOf,
 } from '../core/buildTypes';
+import {
+  consistentMemorySections,
+  validMemorySections,
+} from './memorySections';
 
 export const historyKey = 'basaltStudio.firmwareHistory.v1';
 export const profileLimit = 5;
@@ -19,6 +25,7 @@ export interface HistoryEntry {
   readonly time: number;
   readonly firmware?: FirmwareMetrics;
   readonly diram?: DiramMetrics;
+  readonly memory?: MemoryRegion[];
 }
 export interface HistoryStorage {
   get(key: string): unknown;
@@ -27,18 +34,13 @@ export interface HistoryStorage {
 export function checkoutKey(project: string): string {
   return createHash('sha256').update(project).digest('hex');
 }
-function object(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
 function integer(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value);
 }
 function capacity(
   value: unknown,
 ): { remaining: number; capacity: number } | undefined {
-  const row = object(value);
+  const row = recordOf(value);
   if (
     !row ||
     !integer(row.remaining) ||
@@ -49,7 +51,7 @@ function capacity(
   return { remaining: row.remaining, capacity: row.capacity };
 }
 export function validFirmware(value: unknown): FirmwareMetrics | undefined {
-  const row = object(value),
+  const row = recordOf(value),
     free = capacity(value);
   if (
     !row ||
@@ -65,7 +67,7 @@ export function validFirmware(value: unknown): FirmwareMetrics | undefined {
   return { ...free, image: row.image, minimum: row.minimum };
 }
 export function validDiram(value: unknown): DiramMetrics | undefined {
-  const row = object(value),
+  const row = recordOf(value),
     free = capacity(value);
   if (
     !row ||
@@ -101,11 +103,15 @@ function identity(
   );
 }
 function sanitize(value: unknown): HistoryEntry | undefined {
-  const row = object(value);
+  const row = recordOf(value);
   if (!row || !identity(row)) return undefined;
   const { checkout, profile, status, time } = row;
   const firmware = validFirmware(row.firmware),
     diram = validDiram(row.diram);
+  const memory = consistentMemorySections(
+    validMemorySections(row.memory),
+    diram,
+  );
   const measured = status === 'passed' || status === 'failed';
   return {
     checkout,
@@ -114,6 +120,7 @@ function sanitize(value: unknown): HistoryEntry | undefined {
     time,
     ...(measured && firmware ? { firmware } : {}),
     ...(measured && diram ? { diram } : {}),
+    ...(measured && memory ? { memory } : {}),
   };
 }
 function bounded(values: readonly HistoryEntry[]): HistoryEntry[] {
@@ -205,6 +212,7 @@ export class FirmwareHistory {
       time,
       firmware: record.firmware,
       diram: record.diram,
+      memory: record.memory,
     });
     if (!entry) return;
     this.entries = bounded([entry, ...this.entries]);

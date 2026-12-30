@@ -7,6 +7,17 @@ import type {
   FirmwareMetrics,
   TestMetrics,
 } from '../core/buildTypes';
+import { memoryTextLimit, parseMemorySections } from './memorySections';
+
+export async function readMemorySections(folder: string) {
+  const text = await readPrefix(
+    folder,
+    'memory-sections.txt',
+    memoryTextLimit,
+    true,
+  );
+  return text === undefined ? undefined : parseMemorySections(text);
+}
 
 function validNumbers(values: readonly number[]): boolean {
   return values.every(Number.isSafeInteger);
