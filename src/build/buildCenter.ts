@@ -179,6 +179,7 @@ export class BuildCenter implements vscode.Disposable {
       name: run.folder.name,
       operation: run.operation,
       status,
+      observedAt: Date.now(),
       ...details,
     };
     this.results.set(project + ':' + run.operation, record);

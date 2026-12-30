@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import * as vscode from 'vscode';
 
 import { type Appearance, type AppearancePreference } from '../core/appearance';
+import type { SimulatorEvidence } from '../core/diagnosticReport';
 import { type PreviewAction, previewAction } from '../simulator/bridgeProtocol';
 import {
   type BridgeMode,
@@ -61,6 +62,7 @@ export class SimulatorPreview implements vscode.Disposable {
   private folder: vscode.WorkspaceFolder | undefined;
   private latest: string | undefined;
   private diagnostics: DiagnosticSnapshot | undefined;
+  private diagnosticObservedAt = 0;
   private generation = 0;
   private selecting = false;
   private mode: BridgeMode = 'diagnostics';
@@ -386,6 +388,7 @@ export class SimulatorPreview implements vscode.Disposable {
       this.diagnostics?.bootStep !== 0 && diagnostics?.bootStep === 0;
     this.latest = frame;
     this.diagnostics = diagnostics;
+    if (diagnostics) this.diagnosticObservedAt = Date.now();
     if (bootCompleted) this.sendVisual();
   }
 
@@ -510,6 +513,23 @@ export class SimulatorPreview implements vscode.Disposable {
       this.sendVisual();
       void this.session?.stop();
     }
+  }
+
+  reportEvidence(
+    folder: vscode.WorkspaceFolder,
+  ): SimulatorEvidence | undefined {
+    if (
+      !stillOpen(folder) ||
+      !this.usesProject(folder) ||
+      this.session?.state !== 'running' ||
+      !this.diagnostics
+    )
+      return;
+    return {
+      capturedAt: this.diagnosticObservedAt,
+      mode: this.mode,
+      diagnostic: this.diagnostics,
+    };
   }
 
   usesProject(folder: vscode.WorkspaceFolder): boolean {

@@ -91,6 +91,7 @@ export class ProjectTree
         return [
           entry('First connection setup', 'checklist', studioIds.setupWizard),
           entry('Physical validation lab', 'beaker', studioIds.physicalLab),
+          entry('Diagnostic report', 'file-text', studioIds.diagnosticReport),
           entry('USB serial: ' + this.deviceStatus(), 'info'),
           entry('Open serial analyzer', 'output', studioIds.openSerialAnalyzer),
           entry(
