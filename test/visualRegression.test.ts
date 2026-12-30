@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 
 import {
-  VisualRegression,
   compareFrames,
   isFrame,
+  VisualRegression,
 } from '../src/simulator/visualRegression';
 
 const pixels = 240 * 135;

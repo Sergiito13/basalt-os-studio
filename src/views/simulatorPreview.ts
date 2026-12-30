@@ -113,11 +113,7 @@ export class SimulatorPreview implements vscode.Disposable {
       (frame, diagnostics) => {
         if (this.session !== session) return;
         const unchanged = diagnostics?.energy && lastPosted === frame;
-        const bootCompleted =
-          this.diagnostics?.bootStep !== 0 && diagnostics?.bootStep === 0;
-        this.latest = frame;
-        this.diagnostics = diagnostics;
-        if (bootCompleted) this.sendVisual();
+        this.observeFrame(frame, diagnostics);
         if (diagnostics?.energy && !diagnostics.bootStep)
           this.energyTimeline.observe(diagnostics.energy);
         if (panel.visible && !posting) {
@@ -383,6 +379,20 @@ export class SimulatorPreview implements vscode.Disposable {
     if (this.folder && stillOpen(this.folder)) session.diagnostic(code);
   }
 
+  private observeFrame(frame: string, diagnostics?: DiagnosticSnapshot): void {
+    const bootCompleted =
+      this.diagnostics?.bootStep !== 0 && diagnostics?.bootStep === 0;
+    this.latest = frame;
+    this.diagnostics = diagnostics;
+    if (bootCompleted) this.sendVisual();
+  }
+
+  private captureReady(): boolean {
+    return (
+      this.session?.state === 'running' && this.diagnostics?.bootStep === 0
+    );
+  }
+
   private sendVisual(): void {
     const lab = this.visualRegression;
     void this.panel?.webview.postMessage({
@@ -390,10 +400,7 @@ export class SimulatorPreview implements vscode.Disposable {
       baseline: lab.baseline,
       current: lab.current,
       result: lab.result,
-      allowed:
-        lab.allowed &&
-        this.session?.state === 'running' &&
-        this.diagnostics?.bootStep === 0,
+      allowed: lab.allowed && this.captureReady(),
     });
   }
 
@@ -401,8 +408,7 @@ export class SimulatorPreview implements vscode.Disposable {
     if (
       !vscode.workspace.isTrusted ||
       !this.panel?.visible ||
-      this.session?.state !== 'running' ||
-      this.diagnostics?.bootStep !== 0 ||
+      !this.captureReady() ||
       !this.folder ||
       !stillOpen(this.folder)
     )
