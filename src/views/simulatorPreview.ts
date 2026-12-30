@@ -170,6 +170,7 @@ export class SimulatorPreview implements vscode.Disposable {
     panel.onDidChangeViewState(() => {
       if (!panel.visible) lastPosted = undefined;
       session.setVisible(panel.visible);
+      this.sendDiagnostics();
     });
     panel.onDidDispose(() => {
       this.generation++;
@@ -198,6 +199,7 @@ export class SimulatorPreview implements vscode.Disposable {
       type: 'diagnostics',
       snapshot: this.diagnostics,
       timeline: this.energyTimeline.events,
+      replay: this.session?.replaySnapshot,
     });
   }
 
@@ -369,6 +371,26 @@ export class SimulatorPreview implements vscode.Disposable {
     if (this.folder && stillOpen(this.folder)) session.diagnostic(code);
   }
 
+  private handleReplay(session: BridgeSession, action: PreviewAction): boolean {
+    if (
+      action.type === 'replayVertical' ||
+      action.type === 'replayHorizontal'
+    ) {
+      if (this.folder && stillOpen(this.folder) && vscode.workspace.isTrusted)
+        session.startReplay(
+          action.type === 'replayVertical' ? 'vertical' : 'horizontal',
+        );
+      this.sendDiagnostics();
+      return true;
+    }
+    if (action.type === 'cancelReplay') {
+      session.cancelReplay();
+      this.sendDiagnostics();
+      return true;
+    }
+    return false;
+  }
+
   private async handleAuxiliary(
     session: BridgeSession,
     action: PreviewAction,
@@ -385,6 +407,7 @@ export class SimulatorPreview implements vscode.Disposable {
   private async handle(action: PreviewAction): Promise<void> {
     const session = this.session;
     if (!session) return;
+    if (this.handleReplay(session, action)) return;
     if (isStartMode(action.type)) {
       await this.start(undefined, startModes[action.type]);
       return;

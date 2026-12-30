@@ -61,6 +61,7 @@ const required = [
   'extension/dist/simulator/performance.js',
   'extension/dist/simulator/storage.js',
   'extension/dist/simulator/bridgeSession.js',
+  'extension/dist/simulator/testReplay.js',
   'extension/dist/simulator/desktopSimulator.js',
   'extension/dist/simulator/simulatorCommands.js',
 ];
