@@ -58,7 +58,7 @@ it('uses the same device and magnified canvas with one mapped keyboard across al
     expect(html).toContain('data-appearance="' + id + '"');
     expect(html).toContain('value="' + id + '" selected');
     expect(html).toContain(appearances[id]);
-    expect(html.match(/<canvas /g)).toHaveLength(2);
+    expect(html.match(/<canvas /g)).toHaveLength(5);
     expect(html).toContain('canvas id="lcd" width="240" height="135"');
     expect(html).toContain('canvas id="zoom-lcd" width="240" height="135"');
     expect(html).toContain('id="zoom-panel" data-zoom="1"');

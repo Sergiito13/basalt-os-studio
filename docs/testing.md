@@ -36,3 +36,5 @@ backpressure, hidden panels, validated controls, explicit export,
 non-overwrite, stale confirmation and close cleanup, all using
 synthetic text or inert mocked transport. Real VS Code host verifies
 the analyzer opens, reuses one tab and closes without enumeration.
+
+Visual regression tests verify exact RGB565 pixel arithmetic, frame bounds, explicit session snapshots and text-input exclusion. Optional bridge host verification compares two genuine menu frames.

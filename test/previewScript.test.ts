@@ -104,7 +104,21 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   const storageStatus = { textContent: '' },
     storageTotal = { textContent: '' },
     storageUsed = { textContent: '' };
+  const visualBaseline = button({ action: 'visualBaseline' });
+  const visualCurrent = button({ action: 'visualCurrent' });
+  const visualClear = button({});
+  const visualStatus = { textContent: '' };
+  const visualContext = {
+    clearRect: vi.fn(),
+    createImageData: vi.fn(() => ({
+      data: new Uint8ClampedArray(240 * 135 * 4),
+    })),
+    putImageData: vi.fn(),
+  };
+  const visualCanvas = { getContext: () => visualContext };
   const controls = [
+      visualBaseline,
+      visualCurrent,
       start,
       stop,
       restart,
@@ -121,6 +135,11 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     replayCancel = button({});
   const replayStatus = { textContent: '' };
   const elements = new Map<string, unknown>([
+    ['visual-clear', visualClear],
+    ['visual-status', visualStatus],
+    ['visual-baseline', visualCanvas],
+    ['visual-current', visualCanvas],
+    ['visual-diff', visualCanvas],
     ['lcd', canvas],
     ['replay-vertical', replayVertical],
     ['replay-horizontal', replayHorizontal],
@@ -307,6 +326,31 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   start.listeners.get('click')?.({});
   expect(messages).toHaveBeenCalledWith({ type: 'start' });
   emit({ type: 'status', status: 'running' });
+  expect(visualBaseline.disabled).toBe(true);
+  emit({ type: 'visual', allowed: true });
+  expect(visualBaseline.disabled).toBe(false);
+  expect(visualCurrent.disabled).toBe(true);
+  trigger(visualBaseline, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'visualBaseline' });
+  const raw = Buffer.alloc(64800).toString('base64');
+  emit({
+    type: 'visual',
+    allowed: true,
+    baseline: raw,
+    current: raw,
+    result: { changed: 324, diff: raw },
+  });
+  expect(visualContext.putImageData).toHaveBeenCalledTimes(3);
+  expect(visualStatus.textContent).toContain(
+    '324 / 32400 changed pixels (1.00%)',
+  );
+  expect(visualCurrent.disabled).toBe(false);
+  trigger(visualCurrent, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'visualCurrent' });
+  emit({ type: 'visual', allowed: false, baseline: raw });
+  expect(visualCurrent.disabled).toBe(true);
+  trigger(visualClear, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'visualClear' });
   expect(hardwareStart.disabled).toBe(true);
   const h = { step: 0, pixels: 0, keyboard: 0, keys: 0, ready: true };
   const show = (hardwareState: typeof h) =>

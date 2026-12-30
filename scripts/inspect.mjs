@@ -56,6 +56,7 @@ const required = [
   'extension/dist/views/appearanceStyles.js',
   'extension/dist/views/previewScript.js',
   'extension/dist/simulator/bridgeProtocol.js',
+  'extension/dist/simulator/visualRegression.js',
   'extension/dist/simulator/diagnostics.js',
   'extension/dist/simulator/energy.js',
   'extension/dist/simulator/performance.js',

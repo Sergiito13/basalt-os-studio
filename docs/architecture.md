@@ -38,4 +38,5 @@ coalesces sends, renders inert text and validates user actions. No
 log history, network or device writes. An explicit local export includes
 only the shown filtered snapshot. See [serial analyzer](serial-monitor.md).
 
+The visual regression laboratory keeps at most two validated RGB565 snapshots and one change mask in the preview panel. Explicit capture actions use only the trusted local bridge's latest post-boot frame. Printable input invalidates capture eligibility until restart. Closing or changing projects releases snapshots; no host filesystem storage, hardware or network provider is added.
 The [test replay](test-replay.md) is a bounded, ACK-paced navigation workload on the existing normal RAM-only bridge. The host owns the fixed sequence and lifecycle; the webview sends only preset or cancellation actions. No input recording or hardware access.

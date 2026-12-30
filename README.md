@@ -13,3 +13,5 @@ BSST-006: choose Cardputer ADV (default), Cardputer Classic, Cardputer Zero or S
 BSST-007: the Firmware section configures/builds the three offline Cardputer ADV profiles using the existing local Docker/ESP-IDF workflow; build all host targets and run CTest from the same panel. Results reflect actual task exit status and verified factory-app reserve or CTest counts when available. Pre-existing local toolchain required; no downloads, flashing or persistent device artifacts.
 
 The Studio sidebar is a control center, not a second file explorer. Firmware and physical device operations remain unavailable; the native simulator remains separately available.
+
+The [visual regression laboratory](docs/visual-regression-lab.md) compares explicitly captured native LCD snapshots in the embedded simulator.
