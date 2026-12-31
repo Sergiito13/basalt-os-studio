@@ -8,6 +8,7 @@ import { firmwareProfiles } from './core/buildTypes';
 import { studioIds } from './core/studioIds';
 import { SerialMonitor } from './serial/serialMonitor';
 import { registerSimulatorCommands } from './simulator/simulatorCommands';
+import { openAdvPinMap } from './views/advPinMapPanel';
 import { DiagnosticReportPanel } from './views/diagnosticReportPanel';
 import { FirmwareManager } from './views/firmwareManager';
 import { openMemoryAnalyzer } from './views/memoryAnalyzer';
@@ -92,6 +93,7 @@ export function activate(
     ...registerSimulatorCommands((folder) => preview.usesProject(folder)),
     center,
     ...center.commands(),
+    vscode.commands.registerCommand(studioIds.advPinMap, openAdvPinMap),
     ...firmwareManager.commands(),
     vscode.commands.registerCommand(studioIds.recoveryPackage, () =>
       openRecovery(archive),

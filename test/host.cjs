@@ -661,7 +661,28 @@ async function verifyRecoveryPanel() {
   }
 }
 
+async function verifyAdvPinMap() {
+  await vscode.commands.executeCommand('basaltStudio.device.advPinMap');
+  const tabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter(
+        (tab) =>
+          tab.label === 'Cardputer ADV pin map' &&
+          tab.input instanceof vscode.TabInputWebview,
+      );
+  const deadline = Date.now() + 5000;
+  while (!tabs().length && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(tabs().length, 1, 'Expected real ADV pin map webview');
+  console.log('Native Cardputer ADV reference map opened; no hardware access.');
+  if (process.env.BSST_PIN_MAP_CAPTURE === '1')
+    await new Promise((resolve) => setTimeout(resolve, 25000));
+  await vscode.window.tabGroups.close(tabs());
+}
+
 async function verifyDevicePanels() {
+  await verifyAdvPinMap();
   if (process.env.BSST_RECOVERY_PACKAGE_HOST === '1')
     await verifyRecoveryPanel();
   if (process.env.BSST_MEMORY_HOST === '1') await verifyMemoryPanel();
@@ -702,6 +723,7 @@ exports.run = async function () {
   assert.ok(commands.includes('basaltStudio.device.diagnosticReport'));
   assert.ok(commands.includes('basaltStudio.firmware.select'));
   assert.ok(commands.includes('basaltStudio.firmware.compare'));
+  assert.ok(commands.includes('basaltStudio.device.advPinMap'));
   assert.ok(commands.includes('basaltStudio.firmware.memoryAnalyzer'));
   assert.ok(commands.includes('basaltStudio.firmware.recoveryPackage'));
   assert.ok(commands.includes('basaltStudio.firmware.exportRecoveryPackage'));

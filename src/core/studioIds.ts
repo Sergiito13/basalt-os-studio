@@ -20,6 +20,7 @@ export const studioIds = {
   previewSimulator: 'basaltStudio.simulator.preview',
   setupWizard: 'basaltStudio.device.setup',
   physicalLab: 'basaltStudio.device.physicalLab',
+  advPinMap: 'basaltStudio.device.advPinMap',
   diagnosticReport: 'basaltStudio.device.diagnosticReport',
   openSerialAnalyzer: 'basaltStudio.serial.analyzer',
   connectSerial: 'basaltStudio.serial.connect',

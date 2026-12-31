@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Cardputer ADV pin map - documented physical connectors, chip GPIO assignments, shared buses, firmware evidence and hypothetical conflict assessment. No hardware access.
+
 - Recovery package manager - verify and export bootloader, partition table and application from authorized ADV builds, using generated flash metadata and a local versioned manifest. No device operation.
 
 - BSST-022 - RAM-only read-only serial analyzer with explicit severity markers, literal search, bounded live/demo views and explicit filtered local export.

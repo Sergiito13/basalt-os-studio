@@ -34,6 +34,7 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
         { command: studioIds.setupWizard },
         { command: studioIds.physicalLab },
         { command: studioIds.diagnosticReport },
+        { command: studioIds.advPinMap },
         { command: studioIds.buildFirmware },
         { command: studioIds.cancelFirmware },
         { command: studioIds.selectFirmware },
