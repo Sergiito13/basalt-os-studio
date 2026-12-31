@@ -263,3 +263,33 @@ it('accepts a fragmented BSF7 trailer and rejects oversized and mixed data', () 
   });
   expect(previewAction({ type: 'startPerformance', code: 1 })).toBeUndefined();
 });
+
+it('accepts only canonical bounded custom replay messages', () => {
+  expect(
+    previewAction({ type: 'runReplay', steps: [131, 129, 128, 130] }),
+  ).toEqual({ type: 'runReplay', steps: [131, 129, 128, 130] });
+  expect(previewAction({ type: 'saveReplay', steps: [128] })).toEqual({
+    type: 'saveReplay',
+    steps: [128],
+  });
+  expect(previewAction({ type: 'loadReplay' })).toEqual({ type: 'loadReplay' });
+  for (const type of ['runReplay', 'saveReplay']) {
+    for (const steps of [
+      [],
+      [13],
+      [27],
+      [49],
+      [132],
+      ['128'],
+      [130.2],
+      Array(25).fill(128),
+      Array(2),
+      '128',
+    ]) {
+      expect(previewAction({ type, steps })).toBeUndefined();
+    }
+    expect(
+      previewAction({ type, steps: [128], path: 'anything' }),
+    ).toBeUndefined();
+  }
+});

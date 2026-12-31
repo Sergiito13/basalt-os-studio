@@ -158,6 +158,7 @@ export function previewHtml(
   .adv3d { max-width:860px; margin:0 auto 24px; } .adv3d-host { height:clamp(300px,48vw,480px); } .adv3d-host canvas { display:block; width:100%; height:100%; } .adv3d-host:focus-within { outline:1px solid var(--vscode-focusBorder); } .adv3d[hidden] { display:none; } main:has(#adv3d:not([hidden]) #adv3d-host[data-ready="true"]) > figure { display:none; }
   .zoom-panel[hidden] { display:none; }
   .zoom-panel { margin:0 auto 24px; padding:12px; border:1px solid var(--vscode-panel-border); border-radius:8px; }
+  #replay-draft { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border); border-radius: 4px; }
   .zoom-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; }
   .zoom-header h2 { font-size:14px; margin:0; }
   .zoom-panel canvas { display:block; margin:0 auto; max-width:100%; height:auto; aspect-ratio:240 / 135; image-rendering:pixelated; background:#000; outline-offset:2px; }
@@ -331,14 +332,31 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 </details>
 <details class="zoom-panel" id="test-replay">
 <summary>Test replay (RAM-only simulator)</summary>
-<p>Start the normal demo, unlock it manually and open the launcher. Replay six predefined direction keys, one after each acknowledged frame. No text, PIN, commands or input history are recorded or replayed. Keep the panel visible; any manual simulator input cancels the remaining sequence.</p>
+<p>Start the normal demo, unlock it manually and open the launcher. Replay a preset or build your own navigation sequence, one key after each acknowledged frame. No text, PIN, commands or input history are recorded or replayed. Keep the panel visible; any manual simulator input cancels the remaining sequence.</p>
 <div aria-label="Predefined navigation test sequences">
 <button type="button" id="replay-vertical" disabled>Down / up ×3</button>
 <button type="button" id="replay-horizontal" disabled>Right / left ×3</button>
 <button type="button" id="replay-cancel" disabled>Cancel replay</button>
 </div>
 <p id="replay-status" role="status">Start the normal RAM-only demo.</p>
-<p>Completion counts acknowledged simulator responses, not physical hardware validation.</p>
+<h3>Sequence editor</h3>
+<p>Build a route with direction keys only (1–24 steps). Save one route explicitly to local workspace storage. Drafts are not recorded or automatically saved.</p>
+<div aria-label="Add direction to sequence">
+<button type="button" data-replay-key="130" aria-label="Add up">Up &uarr;</button>
+<button type="button" data-replay-key="131" aria-label="Add down">Down &darr;</button>
+<button type="button" data-replay-key="128" aria-label="Add left">Left &larr;</button>
+<button type="button" data-replay-key="129" aria-label="Add right">Right &rarr;</button>
+</div>
+<pre id="replay-draft" aria-label="Sequence draft">0 / 24 steps</pre>
+<div aria-label="Edit and replay sequence">
+<button type="button" id="replay-undo" disabled>Undo last</button>
+<button type="button" id="replay-clear" disabled>Clear draft</button>
+<button type="button" id="replay-save" disabled>Save route</button>
+<button type="button" id="replay-load" disabled>Restore saved</button>
+<button type="button" id="replay-run" disabled>Run route</button>
+</div>
+<p id="replay-storage-status" role="status">No route saved.</p>
+<p>Completion counts acknowledged simulator responses, not a screen assertion or physical hardware validation. No confirmation, deletion or printable keys are sent by the editor.</p>
 </details>
 <details class="zoom-panel" id="performance-lab">
 <summary>Performance laboratory (BSST-018)</summary>

@@ -292,11 +292,21 @@ async function verifyReplay(session) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(session.replaySnapshot.status, 'completed');
   assert.equal(session.replaySnapshot.completed, 6);
-  assert.ok(session.startReplay('horizontal'));
+  assert.ok(!session.startCustomReplay([13]));
+  assert.ok(session.startCustomReplay([131, 129, 130, 128]));
+  const customDeadline = Date.now() + 5000;
+  while (
+    session.replaySnapshot.status === 'running' &&
+    Date.now() < customDeadline
+  )
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(session.replaySnapshot.status, 'completed');
+  assert.equal(session.replaySnapshot.completed, 4);
+  assert.ok(session.startCustomReplay([128, 131]));
   session.cancelReplay();
   assert.equal(session.replaySnapshot.status, 'cancelled');
   console.log(
-    'Genuine bridge test replay: six acknowledged steps; cancellation confirmed.',
+    'Genuine bridge test replay: six preset and four custom acknowledged steps; invalid confirm rejected; cancellation confirmed.',
   );
 }
 

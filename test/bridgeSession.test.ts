@@ -399,6 +399,14 @@ it('replays only fixed navigation on a normal ready bridge, acknowledges each fr
     expect(session.startReplay('vertical')).toBe(false);
     session.start('unused', 'unused');
     await vi.waitFor(() => expect(session.replaySnapshot.available).toBe(true));
+    expect(session.startCustomReplay([13])).toBe(false);
+    expect(session.startCustomReplay([131, 129, 130])).toBe(true);
+    await vi.waitFor(
+      () => expect(session.replaySnapshot.status).toBe('completed'),
+      { timeout: 3000 },
+    );
+    expect(codes()).toEqual([131, 129, 130]);
+    frames.mockClear();
     expect(session.startReplay('vertical')).toBe(true);
     expect(session.startReplay('horizontal')).toBe(false);
     await vi.waitFor(

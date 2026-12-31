@@ -134,6 +134,14 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     replayHorizontal = button({}),
     replayCancel = button({});
   const replayStatus = { textContent: '' };
+  const draft = { textContent: '' };
+  const addLeft = button({ replayKey: '128' }),
+    addDown = button({ replayKey: '131' });
+  const saveRoute = button({}),
+    loadRoute = button({}),
+    runRoute = button({}),
+    undoRoute = button({}),
+    clearRoute = button({});
   const elements = new Map<string, unknown>([
     ['visual-clear', visualClear],
     ['visual-status', visualStatus],
@@ -145,6 +153,13 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['replay-horizontal', replayHorizontal],
     ['replay-cancel', replayCancel],
     ['replay-status', replayStatus],
+    ['replay-draft', draft],
+    ['replay-save', saveRoute],
+    ['replay-load', loadRoute],
+    ['replay-run', runRoute],
+    ['replay-undo', undoRoute],
+    ['replay-clear', clearRoute],
+    ['replay-storage-status', { textContent: '' }],
     ['zoom-lcd', zoomCanvas],
     ['zoom', zoomSelector],
     ['zoom-panel', zoomPanel],
@@ -181,21 +196,23 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     document: {
       getElementById: (id: string) => elements.get(id),
       querySelectorAll: (selector: string) =>
-        selector === '[data-action]'
-          ? controls
-          : selector === '[data-key]'
-            ? keys
-            : selector === '[data-diagnostic]'
-              ? [fault]
-              : selector === '[data-hardware-key]'
-                ? hardware
-                : selector === '[data-energy]'
-                  ? [energyAdvance, energyOff, energyWake, battery]
-                  : selector === '[data-storage]'
-                    ? [storageCapacity, storageRemove, storageInsert]
-                    : selector === '[data-storage-key]'
-                      ? [storageOK]
-                      : [],
+        selector === '[data-replay-key]'
+          ? [addLeft, addDown]
+          : selector === '[data-action]'
+            ? controls
+            : selector === '[data-key]'
+              ? keys
+              : selector === '[data-diagnostic]'
+                ? [fault]
+                : selector === '[data-hardware-key]'
+                  ? hardware
+                  : selector === '[data-energy]'
+                    ? [energyAdvance, energyOff, energyWake, battery]
+                    : selector === '[data-storage]'
+                      ? [storageCapacity, storageRemove, storageInsert]
+                      : selector === '[data-storage-key]'
+                        ? [storageOK]
+                        : [],
     },
     window: {
       addEventListener: (type: string, handler: (event: unknown) => void) =>
@@ -211,6 +228,36 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   });
   expect(replayVertical.disabled).toBe(false);
   expect(replayCancel.disabled).toBe(true);
+  emit({ type: 'replaySaved', steps: [], available: true });
+  trigger(addLeft, 'click');
+  trigger(addDown, 'click');
+  expect(draft.textContent).toContain('2 / 24');
+  trigger(saveRoute, 'click');
+  expect(messages).toHaveBeenLastCalledWith({
+    type: 'saveReplay',
+    steps: [128, 131],
+  });
+  expect(saveRoute.disabled).toBe(true);
+  emit({ type: 'replaySaved', steps: [128, 131], available: true });
+  trigger(undoRoute, 'click');
+  trigger(runRoute, 'click');
+  expect(messages).toHaveBeenLastCalledWith({
+    type: 'runReplay',
+    steps: [128],
+  });
+  trigger(loadRoute, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'loadReplay' });
+  emit({ type: 'replaySaved', steps: [128, 131], available: true });
+  trigger(clearRoute, 'click');
+  expect(runRoute.disabled).toBe(true);
+  for (let i = 0; i < 26; i++) trigger(addDown, 'click');
+  expect(addDown.disabled).toBe(true);
+  expect(draft.textContent).toContain('24 / 24');
+  trigger(saveRoute, 'click');
+  emit({ type: 'replaySaveFailed' });
+  expect(draft.textContent).toContain('24 / 24');
+  expect(saveRoute.disabled).toBe(false);
+  trigger(clearRoute, 'click');
   trigger(replayVertical, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'replayVertical' });
   trigger(replayHorizontal, 'click');
@@ -230,6 +277,7 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     replay: { available: false, status: 'cancelled', completed: 2, total: 6 },
   });
   expect(replayCancel.disabled).toBe(true);
+
   expect(replayStatus.textContent).toContain('cancelled');
   trigger(perfStart, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'startPerformance' });
