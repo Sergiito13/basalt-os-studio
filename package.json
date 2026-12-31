@@ -178,6 +178,12 @@
         "icon": "$(file-text)"
       },
       {
+        "title": "Cardputer ADV pin map",
+        "command": "basaltStudio.device.advPinMap",
+        "category": "BasaltOS Studio",
+        "icon": "$(circuit-board)"
+      },
+      {
         "title": "Configure/build Cardputer ADV firmware",
         "command": "basaltStudio.firmware.build",
         "category": "BasaltOS Studio",
