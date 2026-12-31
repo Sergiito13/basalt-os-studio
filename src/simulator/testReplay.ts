@@ -5,7 +5,73 @@ const sequences = {
 export type ReplayPreset = keyof typeof sequences;
 type ReplayStatus = 'idle' | 'running' | 'completed' | 'cancelled';
 
-/** Fixed navigation only; no recording, printable characters or arbitrary commands. */
+export const replayLimit = 24;
+export type ReplayDirection = 128 | 129 | 130 | 131;
+export const replayStorageKey = 'basaltStudio.testReplay.v1';
+
+/** Validate both untrusted webview input and local persisted data. */
+export function replaySteps(value: unknown): ReplayDirection[] | undefined {
+  if (!Array.isArray(value) || !value.length || value.length > replayLimit)
+    return undefined;
+  const steps: ReplayDirection[] = [];
+  const source: readonly unknown[] = value;
+  for (const step of source) {
+    if (step !== 128 && step !== 129 && step !== 130 && step !== 131)
+      return undefined;
+    steps.push(step);
+  }
+  return steps;
+}
+
+export interface ReplayStorage {
+  get(key: string): unknown;
+  update(key: string, value: unknown): PromiseLike<void>;
+}
+
+/** One explicit, workspace-local slot; no names, input history or paths. */
+export class ReplaySequenceStore {
+  private saving = false;
+
+  constructor(private readonly storage?: ReplayStorage) {}
+
+  get available(): boolean {
+    return this.storage !== undefined;
+  }
+
+  load(): ReplayDirection[] {
+    try {
+      const value = this.storage?.get(replayStorageKey);
+      if (
+        !value ||
+        typeof value !== 'object' ||
+        Object.keys(value).length !== 2 ||
+        !('version' in value) ||
+        value.version !== 1 ||
+        !('steps' in value)
+      )
+        return [];
+      return replaySteps(value.steps) ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  async save(value: unknown): Promise<boolean> {
+    const steps = replaySteps(value);
+    if (!this.storage || !steps || this.saving) return false;
+    this.saving = true;
+    try {
+      await this.storage.update(replayStorageKey, { version: 1, steps });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      this.saving = false;
+    }
+  }
+}
+
+/** Navigation only; no recording, printable characters or arbitrary commands. */
 export class TestReplay {
   private steps: readonly number[] = [];
   private status: ReplayStatus = 'idle';
@@ -23,8 +89,12 @@ export class TestReplay {
     return this.status === 'running';
   }
   start(preset: ReplayPreset): boolean {
-    if (this.active) return false;
-    this.steps = sequences[preset];
+    return this.startCustom(sequences[preset]);
+  }
+  startCustom(value: unknown): boolean {
+    const steps = replaySteps(value);
+    if (this.active || !steps) return false;
+    this.steps = steps;
     this.completed = 0;
     this.pending = false;
     this.status = 'running';

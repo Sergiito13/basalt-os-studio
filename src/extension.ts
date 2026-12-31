@@ -52,7 +52,7 @@ export function activate(
     () => context.globalState.get(appearanceStorageKey),
     (value) => context.globalState.update(appearanceStorageKey, value),
   );
-  const preview = new SimulatorPreview(preference);
+  const preview = new SimulatorPreview(preference, context.workspaceState);
   const center = new BuildCenter(
     () => tree.refresh(),
     (folder) => preview.usesProject(folder),

@@ -269,3 +269,36 @@ it('renders individual physical legends and the original Fn navigation positions
   expect(html).toContain('class="stamp-classic">S3');
   expect(html.match(/class="legend"/g)).toHaveLength(56);
 });
+
+it('only saves explicit valid navigation, loads local state and does not auto-run', async () => {
+  let saved: unknown;
+  const store = {
+    get: () => saved,
+    update: vi.fn((_key: string, value: unknown) => {
+      saved = value;
+      return Promise.resolve();
+    }),
+  };
+  const launch = vi.spyOn(BridgeSession.prototype, 'start');
+  const preview = new SimulatorPreview(makePreference(), store);
+  preview.open();
+  const panel = createdPanels[0];
+  panel?.message({ type: 'ready' });
+  expect(store.update).not.toHaveBeenCalled();
+  panel?.message({ type: 'saveReplay', steps: [13] });
+  panel?.message({ type: 'saveReplay', steps: [128, 129, 130] });
+  await vi.waitFor(() => expect(store.update).toHaveBeenCalledTimes(1));
+  expect(saved).toEqual({ version: 1, steps: [128, 129, 130] });
+  expect(launch).not.toHaveBeenCalled();
+  panel?.dispose();
+  const reopened = new SimulatorPreview(makePreference(), store);
+  reopened.open();
+  createdPanels[1]?.message({ type: 'loadReplay' });
+  expect(createdPanels[1]?.webview.postMessage).toHaveBeenCalledWith({
+    type: 'replaySaved',
+    steps: [128, 129, 130],
+    available: true,
+  });
+  expect(launch).not.toHaveBeenCalled();
+  reopened.dispose();
+});

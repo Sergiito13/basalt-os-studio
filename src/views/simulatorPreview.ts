@@ -27,6 +27,10 @@ import {
   selectProject,
   stillOpen,
 } from '../simulator/simulatorCommands';
+import {
+  ReplaySequenceStore,
+  type ReplayStorage,
+} from '../simulator/testReplay';
 import { VisualRegression } from '../simulator/visualRegression';
 import { previewHtml } from './previewHtml';
 
@@ -70,7 +74,14 @@ export class SimulatorPreview implements vscode.Disposable {
   private readonly energyTimeline = new EnergyTimeline();
   private readonly visualRegression = new VisualRegression();
 
-  constructor(private readonly appearance: AppearancePreference) {}
+  private readonly replayStore: ReplaySequenceStore;
+
+  constructor(
+    private readonly appearance: AppearancePreference,
+    storage?: ReplayStorage,
+  ) {
+    this.replayStore = new ReplaySequenceStore(storage);
+  }
 
   open(): void {
     if (!vscode.workspace.isTrusted) return;
@@ -423,15 +434,56 @@ export class SimulatorPreview implements vscode.Disposable {
     this.sendVisual();
   }
 
-  private handleReplay(session: BridgeSession, action: PreviewAction): boolean {
+  private sendReplaySaved(): void {
+    void this.panel?.webview.postMessage({
+      type: 'replaySaved',
+      steps: this.replayStore.load(),
+      available: this.replayStore.available,
+    });
+  }
+
+  private async saveReplay(steps: unknown): Promise<void> {
+    const panel = this.panel;
+    if (!panel) return;
     if (
+      !panel.visible ||
+      !vscode.workspace.isTrusted ||
+      this.session?.replaySnapshot.status === 'running'
+    ) {
+      void panel.webview.postMessage({ type: 'replaySaveFailed' });
+      return;
+    }
+    const saved = await this.replayStore.save(steps);
+    if (panel !== this.panel) return;
+    if (saved) this.sendReplaySaved();
+    else void panel.webview.postMessage({ type: 'replaySaveFailed' });
+  }
+
+  private runReplay(session: BridgeSession, action: PreviewAction): void {
+    if (!this.folder || !stillOpen(this.folder) || !vscode.workspace.isTrusted)
+      return;
+    if (action.type === 'runReplay') session.startCustomReplay(action.steps);
+    else
+      session.startReplay(
+        action.type === 'replayVertical' ? 'vertical' : 'horizontal',
+      );
+  }
+
+  private handleReplay(session: BridgeSession, action: PreviewAction): boolean {
+    if (action.type === 'loadReplay') {
+      this.sendReplaySaved();
+      return true;
+    }
+    if (action.type === 'saveReplay') {
+      void this.saveReplay(action.steps);
+      return true;
+    }
+    if (
+      action.type === 'runReplay' ||
       action.type === 'replayVertical' ||
       action.type === 'replayHorizontal'
     ) {
-      if (this.folder && stillOpen(this.folder) && vscode.workspace.isTrusted)
-        session.startReplay(
-          action.type === 'replayVertical' ? 'vertical' : 'horizontal',
-        );
+      this.runReplay(session, action);
       this.sendDiagnostics();
       return true;
     }
@@ -484,6 +536,7 @@ export class SimulatorPreview implements vscode.Disposable {
     switch (action.type) {
       case 'ready':
         this.resync(session);
+        this.sendReplaySaved();
         break;
 
       case 'stop':

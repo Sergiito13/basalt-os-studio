@@ -23,6 +23,7 @@ import {
   storageBytes,
   type StorageCommand,
 } from './storage';
+import { type ReplayDirection, replaySteps } from './testReplay';
 export const frameBytes = 240 * 135 * 2;
 const header = Buffer.from([66, 83, 70, 49, 240, 0, 135, 0]);
 const header2 = Buffer.from([66, 83, 70, 50, 240, 0, 135, 0]);
@@ -62,6 +63,7 @@ const controlActions = [
   'replayVertical',
   'replayHorizontal',
   'cancelReplay',
+  'loadReplay',
 ] as const;
 type ControlAction = (typeof controlActions)[number];
 
@@ -71,7 +73,8 @@ export type PreviewAction =
   | { type: 'diagnostic'; code: DiagnosticCommand }
   | { type: 'energy'; code: EnergyCommand }
   | { type: 'storage'; code: StorageCommand }
-  | { type: 'appearance'; appearance: Appearance };
+  | { type: 'appearance'; appearance: Appearance }
+  | { type: 'runReplay' | 'saveReplay'; steps: ReplayDirection[] };
 
 export function isKey(code: unknown): code is number {
   return (
@@ -122,12 +125,25 @@ function codedAction(
   if (Object.keys(value).length !== 2 || !('code' in value)) return undefined;
   return codedValue(type, value.code);
 }
+function sequenceAction(
+  value: object,
+  type: 'runReplay' | 'saveReplay',
+): PreviewAction | undefined {
+  const steps =
+    Object.keys(value).length === 2 && 'steps' in value
+      ? replaySteps(value.steps)
+      : undefined;
+  return steps ? { type, steps } : undefined;
+}
+
 export function previewAction(value: unknown): PreviewAction | undefined {
   if (!value || typeof value !== 'object' || !('type' in value))
     return undefined;
   if (control(value.type))
     return Object.keys(value).length === 1 ? { type: value.type } : undefined;
   if (value.type === 'appearance') return appearanceAction(value);
+  if (value.type === 'runReplay' || value.type === 'saveReplay')
+    return sequenceAction(value, value.type);
   return codedType(value.type) ? codedAction(value, value.type) : undefined;
 }
 /** Fixed-size, backwards-compatible accumulator. Multiple/oversized frames are protocol failures. */

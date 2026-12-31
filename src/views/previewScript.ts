@@ -6,6 +6,7 @@ import {
 } from '../simulator/diagnostics';
 import { energyStates } from '../simulator/energy';
 import { storageResults, storageStates } from '../simulator/storage';
+import { replayLimit } from '../simulator/testReplay';
 
 export const previewScript = `// The webview is entirely local. No DOM HTML sinks or external resources.
 const api = acquireVsCodeApi();
@@ -281,8 +282,58 @@ const replayCancel = document.getElementById('replay-cancel');
 replayVertical?.addEventListener('click',()=>api.postMessage({type:'replayVertical'}));
 replayHorizontal?.addEventListener('click',()=>api.postMessage({type:'replayHorizontal'}));
 replayCancel?.addEventListener('click',()=>api.postMessage({type:'cancelReplay'}));
+const draftKeys = [...document.querySelectorAll('[data-replay-key]')];
+const draftUndo = document.getElementById('replay-undo');
+const draftClear = document.getElementById('replay-clear');
+const draftSave = document.getElementById('replay-save');
+const draftLoad = document.getElementById('replay-load');
+const draftRun = document.getElementById('replay-run');
+const directionLabels = {128:'Left',129:'Right',130:'Up',131:'Down'};
+const maxDraftSteps = ${replayLimit};
+let draftSteps = [], draftStored = false, draftStorage = false, draftSaving = false;
+let replayReady = false, replayActive = false;
+function showDraft() {
+  const locked = replayActive || draftSaving;
+  const empty = draftSteps.length === 0;
+  for (const button of draftKeys) button.disabled = locked || draftSteps.length >= maxDraftSteps;
+  if (draftUndo) draftUndo.disabled = locked || empty;
+  if (draftClear) draftClear.disabled = locked || empty;
+  if (draftSave) draftSave.disabled = locked || empty || !draftStorage;
+  if (draftLoad) draftLoad.disabled = locked || !draftStored;
+  if (draftRun) draftRun.disabled = locked || empty || !replayReady;
+  text('replay-draft', draftSteps.length+' / '+maxDraftSteps+' steps\\n'+draftSteps.map((step,i)=>(i+1)+'. '+directionLabels[step]).join('  '));
+}
+for (const button of draftKeys) button.addEventListener('click',()=>{
+  const key = Number(button.dataset.replayKey);
+  if (!button.disabled && Object.hasOwn(directionLabels,key)) { draftSteps.push(key); showDraft(); }
+});
+draftUndo?.addEventListener('click',()=>{if (!draftUndo.disabled) {draftSteps.pop(); showDraft();}});
+draftClear?.addEventListener('click',()=>{if (!draftClear.disabled) {draftSteps=[]; showDraft();}});
+draftSave?.addEventListener('click',()=>{
+  if (draftSave.disabled) return;
+  draftSaving = true; showDraft();
+  text('replay-storage-status','Saving route…');
+  api.postMessage({type:'saveReplay',steps:draftSteps.slice()});
+});
+draftLoad?.addEventListener('click',()=>{
+  if (!draftLoad.disabled) api.postMessage({type:'loadReplay'});
+});
+draftRun?.addEventListener('click',()=>{
+  if (!draftRun.disabled) api.postMessage({type:'runReplay',steps:draftSteps.slice()});
+});
+function showSaved(data) {
+  draftSteps = Array.isArray(data.steps) ? data.steps.slice() : [];
+  draftStored = draftSteps.length > 0;
+  draftStorage = data.available === true;
+  draftSaving = false;
+  text('replay-storage-status', !draftStorage ? 'Local workspace storage unavailable.' : draftStored ? 'Saved route: '+draftSteps.length+' steps. Changes require Save route.' : 'No route saved.');
+  showDraft();
+}
 function showReplay(replay) {
   const active = replay?.status === 'running';
+  replayActive = active;
+  replayReady = replay?.available === true;
+  showDraft();
   if (replayVertical) replayVertical.disabled = !replay?.available || active;
   if (replayHorizontal) replayHorizontal.disabled = !replay?.available || active;
   if (replayCancel) replayCancel.disabled = !active;
@@ -292,6 +343,12 @@ function showReplay(replay) {
 window.addEventListener('message', ({data}) => {
   if (data?.type === 'visual') showVisual(data);
   if (data?.type === 'diagnostics') showReplay(data.replay);
+  if (data?.type === 'replaySaved') showSaved(data);
+  if (data?.type === 'replaySaveFailed') {
+    draftSaving = false;
+    text('replay-storage-status','Could not save route. Draft retained.');
+    showDraft();
+  }
   if (data?.type === 'performance') showPerformance(data);
   if (data?.type === 'diagnostics') showEnergy(data.snapshot,data.timeline);
   if (data?.type === 'diagnostics') showStorage(data.snapshot);

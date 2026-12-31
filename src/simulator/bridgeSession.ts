@@ -164,6 +164,13 @@ export class BridgeSession {
       this.replayAvailable() && !this.queue.length && this.replay.start(preset)
     );
   }
+  startCustomReplay(steps: unknown): boolean {
+    return (
+      this.replayAvailable() &&
+      !this.queue.length &&
+      this.replay.startCustom(steps)
+    );
+  }
   cancelReplay(): void {
     this.replay.cancel();
   }
