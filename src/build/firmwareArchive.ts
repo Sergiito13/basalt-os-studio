@@ -23,6 +23,13 @@ import {
 } from '../setup/artifact';
 import { type BuildSource } from './buildSource';
 import { checkoutKey, validFirmware } from './firmwareHistory';
+import {
+  collectRecovery,
+  recoveryNames,
+  type RecoveryPackage,
+  saveRecovery,
+  verifyRecovery,
+} from './recoveryPackage';
 
 export const archiveLimit = 12;
 const archiveFolder = 'firmware-v1';
@@ -236,7 +243,7 @@ async function readEntry(
 }
 
 async function removeKnown(folder: string): Promise<void> {
-  for (const name of [binName, manifestName]) {
+  for (const name of [binName, manifestName, ...recoveryNames]) {
     const path = join(folder, name);
     // unlink a fixed spelling, never recurse into supplied directories.
     try {
@@ -327,6 +334,8 @@ export class FirmwareArchive {
         flag: 'wx',
         mode: 0o600,
       });
+      const recovery = await collectRecovery(input.result, bytes, firmware);
+      if (recovery) await saveRecovery(folder, recovery);
       await writeFile(join(folder, manifestName), JSON.stringify(entry), {
         flag: 'wx',
         mode: 0o600,
@@ -360,21 +369,40 @@ export class FirmwareArchive {
     }
   }
 
+  private async matchingEntry(project: string, entry: FirmwareEntry) {
+    const root = await this.root(false);
+    if (!root) return;
+    const stored = await readEntry(root, entry.id);
+    if (
+      !stored ||
+      stored.checkout !== checkoutKey(project) ||
+      JSON.stringify(stored) !== JSON.stringify(entry)
+    )
+      return;
+    return { stored, folder: await safeDirectory(root, stored.id) };
+  }
+
   async verify(project: string, entry: FirmwareEntry): Promise<Verification> {
     try {
-      const root = await this.root(false);
-      if (!root) return { state: 'invalid' };
-      const stored = await readEntry(root, entry.id);
-      if (
-        !stored ||
-        stored.checkout !== checkoutKey(project) ||
-        JSON.stringify(stored) !== JSON.stringify(entry)
-      )
-        return { state: 'invalid' };
-      const folder = await safeDirectory(root, stored.id);
+      const matched = await this.matchingEntry(project, entry);
+      if (!matched) return { state: 'invalid' };
+      const { folder, stored } = matched;
       const bytes = await readFile(folder, binName, maxArtifactBytes);
       if (!bytes || !matchesImage(bytes, stored)) return { state: 'invalid' };
       return { state: 'verified', path: join(folder, binName) };
+    } catch {
+      return { state: 'invalid' };
+    }
+  }
+
+  async recovery(
+    project: string,
+    entry: FirmwareEntry,
+  ): Promise<RecoveryPackage> {
+    try {
+      const matched = await this.matchingEntry(project, entry);
+      if (!matched) return { state: 'invalid' };
+      return await verifyRecovery(matched.folder, matched.stored);
     } catch {
       return { state: 'invalid' };
     }

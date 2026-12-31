@@ -29,16 +29,33 @@ bash tools/check-cardputer.sh "$1" | awk '
 {
   print
   fflush()
+  if ($0 ~ /Memory Type Usage Summary/) {
+    section_capture=1
+    section_count=0
+    section_done=0
+  }
+  if (section_capture && index($0, "Memory Type/Section") == 0 && ($0 ~ /^[[:space:]]*│/ || $0 ~ /^[[:space:]]*[|]/)) {
+    section_count++
+    if (section_count <= 64 && length($0) <= 256) sections[section_count]=$0
+    else section_capture=0
+  }
+  if (section_capture && $0 ~ /^Total image size:/) {
+    section_capture=0
+    section_done=1
+  }
   if (length($0) <= 256 && $0 ~ /^Factory app: [0-9]+ . [0-9]+ bytes, free -?[0-9]+ bytes/) app=$0
   if (length($0) <= 256 && $0 ~ /^[[:space:]]*[^[:alnum:]]+[[:space:]]*DIRAM[[:space:]]+[^[:alnum:]]/) diram=$0
 }
 END {
   if (app != "") print app > "/studio-result/metrics.txt"
   if (diram != "") print diram > "/studio-result/diram.txt"
+  if (section_done && section_count > 0) {
+    for(i=1;i<=section_count;i++) print sections[i] > "/studio-result/memory-sections.txt"
+  }
 }'
 rc=\${PIPESTATUS[0]}
 # The official workflow uses one fresh /tmp/basalt-adv.XXXXXXXX directory.
-# Copy only its app image after a successful budget/configuration check.
+# Capture the app and known companion files only after successful budget/configuration check.
 if [ "$rc" -eq 0 ]; then
   shopt -s nullglob
   dirs=(/tmp/basalt-adv.????????)
@@ -49,6 +66,19 @@ if [ "$rc" -eq 0 ]; then
       if [ "$size" -gt 0 ] && [ "$size" -le 8388608 ]; then
         cp -- "$bin" /studio-result/application.bin || echo "Studio: application copy unavailable" >&2
       fi
+    fi
+    build="\${dirs[0]}/build"
+    if [ ! -L "$build/bootloader" ] && [ ! -L "$build/partition_table" ]; then
+      for spec in "bootloader/bootloader.bin:bootloader.bin:32768" "partition_table/partition-table.bin:partition-table.bin:4096" "flasher_args.json:flasher_args.json:16384"; do
+        IFS=: read -r source target limit <<< "$spec"
+        file="$build/$source"
+        if [ -f "$file" ] && [ ! -L "$file" ]; then
+          size=$(wc -c < "$file")
+          if [ "$size" -gt 0 ] && [ "$size" -le "$limit" ]; then
+            cp -- "$file" "/studio-result/$target" || echo "Studio: recovery companion unavailable" >&2
+          fi
+        fi
+      done
     fi
   fi
 fi

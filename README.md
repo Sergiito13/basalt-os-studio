@@ -15,3 +15,9 @@ BSST-007: the Firmware section configures/builds the three offline Cardputer ADV
 The Studio sidebar is a control center, not a second file explorer. Firmware and physical device operations remain unavailable; the native simulator remains separately available.
 
 The [visual regression laboratory](docs/visual-regression-lab.md) compares explicitly captured native LCD snapshots in the embedded simulator.
+
+The [local diagnostic report](docs/diagnostic-report.md) collects selected archive, build, live simulation and manual checklist evidence without performing device operations.
+
+The [Cardputer ADV pin map](docs/adv-pin-map.md) is an interactive reference and conservative assignment-review tool. It does not configure or access hardware.
+
+The [local recovery package manager](docs/recovery-package-manager.md) verifies complete factory firmware artifacts and exports an explicit local copy, without device access.

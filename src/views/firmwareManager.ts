@@ -180,7 +180,8 @@ export class FirmwareManager {
     selected: Option,
   ): Promise<void> {
     const choice = await vscode.window.showWarningMessage(
-      'Delete only this saved BIN and its metadata? ' + selected.label,
+      'Delete this saved BIN, associated recovery files and metadata? ' +
+        selected.label,
       { modal: true },
       { title: 'Delete archived BIN' },
     );

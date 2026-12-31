@@ -64,6 +64,9 @@ it('groups projects and exposes only actual simulator commands', async () => {
     studioIds.cancelFirmware,
     studioIds.selectFirmware,
     studioIds.compareFirmware,
+    studioIds.memoryAnalyzer,
+    studioIds.recoveryPackage,
+    studioIds.exportRecoveryPackage,
     studioIds.deleteFirmware,
     studioIds.clearFirmwareHistory,
     studioIds.buildHost,
@@ -71,15 +74,17 @@ it('groups projects and exposes only actual simulator commands', async () => {
     undefined,
   ]);
   const devices = await tree.getChildren(device);
-  expect(devices).toHaveLength(6);
+  expect(devices).toHaveLength(8);
   expect(devices.map((item) => item.command?.command)).toEqual([
     studioIds.setupWizard,
     studioIds.physicalLab,
+    studioIds.diagnosticReport,
+    studioIds.advPinMap,
     undefined,
     studioIds.openSerialAnalyzer,
     studioIds.connectSerial,
     studioIds.disconnectSerial,
   ]);
-  expect(devices[2]?.command).toBeUndefined();
+  expect(devices[4]?.command).toBeUndefined();
   tree.dispose();
 });

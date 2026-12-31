@@ -172,6 +172,18 @@
         "icon": "$(beaker)"
       },
       {
+        "title": "Diagnostic report",
+        "command": "basaltStudio.device.diagnosticReport",
+        "category": "BasaltOS Studio",
+        "icon": "$(file-text)"
+      },
+      {
+        "title": "Cardputer ADV pin map",
+        "command": "basaltStudio.device.advPinMap",
+        "category": "BasaltOS Studio",
+        "icon": "$(circuit-board)"
+      },
+      {
         "title": "Configure/build Cardputer ADV firmware",
         "command": "basaltStudio.firmware.build",
         "category": "BasaltOS Studio",
@@ -194,6 +206,24 @@
         "command": "basaltStudio.firmware.compare",
         "category": "BasaltOS Studio",
         "icon": "$(diff)"
+      },
+      {
+        "title": "Memory and partitions",
+        "command": "basaltStudio.firmware.memoryAnalyzer",
+        "category": "BasaltOS Studio",
+        "icon": "$(dashboard)"
+      },
+      {
+        "title": "Recovery packages",
+        "command": "basaltStudio.firmware.recoveryPackage",
+        "category": "BasaltOS Studio",
+        "icon": "$(archive)"
+      },
+      {
+        "title": "Export verified recovery package",
+        "command": "basaltStudio.firmware.exportRecoveryPackage",
+        "category": "BasaltOS Studio",
+        "icon": "$(export)"
       },
       {
         "title": "Delete saved firmware",

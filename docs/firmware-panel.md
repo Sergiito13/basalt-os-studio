@@ -28,3 +28,5 @@ BSST-020 preserves the verified application BIN after a successful
 build; see [firmware manager](firmware-manager.md) for storage limits and
 explicit verification. Full task output and the existing status/metrics
 remain unchanged.
+
+For charts of recorded Flash reserve, linked RAM and ESP-IDF section sizes, use [Memory and partitions](memory-partition-analyzer.md).

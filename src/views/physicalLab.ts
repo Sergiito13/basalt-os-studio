@@ -8,6 +8,7 @@ import {
   firmwareProfiles,
   isFirmwareProfile,
 } from '../core/buildTypes';
+import type { PhysicalEvidence } from '../core/diagnosticReport';
 import { studioIds } from '../core/studioIds';
 import { exportText, labAction, PhysicalRun } from '../physical/checklist';
 import { savePhysicalReport } from '../physical/exportReport';
@@ -16,6 +17,7 @@ import {
   selectProject,
   stillOpen,
 } from '../simulator/simulatorCommands';
+import { bindPanelMessages } from './panelMessages';
 import { physicalLabHtml, stateMessage } from './physicalLabHtml';
 
 interface Session {
@@ -23,6 +25,7 @@ interface Session {
   readonly run: PhysicalRun;
   readonly panel: vscode.WebviewPanel;
   busy: boolean;
+  updatedAt: number;
 }
 
 /** One transient manual record; nothing is inferred from simulator or serial data. */
@@ -83,18 +86,25 @@ export class PhysicalLab implements vscode.Disposable {
       vscode.ViewColumn.One,
       { enableScripts: true, localResourceRoots: [] },
     );
-    const session: Session = { folder, run, panel, busy: false };
+    const session: Session = {
+      folder,
+      run,
+      panel,
+      busy: false,
+      updatedAt: Date.now(),
+    };
     this.session = session;
     panel.webview.html = physicalLabHtml(randomBytes(16).toString('hex'), run);
-    const listener = panel.webview.onDidReceiveMessage((value: unknown) => {
-      void this.handle(session, value).catch(() => this.warn());
-    });
-    panel.onDidDispose(() => {
-      listener.dispose();
-      if (this.session === session) this.session = undefined;
-    });
+    bindPanelMessages(
+      panel,
+      (value) => {
+        void this.handle(session, value).catch(() => this.warn());
+      },
+      () => {
+        if (this.session === session) this.session = undefined;
+      },
+    );
   }
-
   private allowed(session: Session): boolean {
     return (
       !this.disposed && this.session === session && stillOpen(session.folder)
@@ -116,7 +126,8 @@ export class PhysicalLab implements vscode.Disposable {
     const action = labAction(value);
     if (!action || !this.allowed(session) || session.busy) return;
     if (action.type === 'record') {
-      session.run.record(action.check, action.observation);
+      if (session.run.record(action.check, action.observation))
+        session.updatedAt = Date.now();
       await this.send(session);
       return;
     }
@@ -140,8 +151,10 @@ export class PhysicalLab implements vscode.Disposable {
       { modal: true },
       { title: 'Reset checklist' },
     );
-    if (chosen?.title === 'Reset checklist' && this.allowed(session))
+    if (chosen?.title === 'Reset checklist' && this.allowed(session)) {
       session.run.reset();
+      session.updatedAt = Date.now();
+    }
   }
 
   private async export(session: Session): Promise<void> {
@@ -163,6 +176,21 @@ export class PhysicalLab implements vscode.Disposable {
       void vscode.window.showInformationMessage(
         'Physical validation report saved locally.',
       );
+  }
+
+  reportEvidence(
+    folder: vscode.WorkspaceFolder,
+    profile: FirmwareProfile,
+  ): PhysicalEvidence | undefined {
+    const session = this.session;
+    if (
+      !session ||
+      !this.allowed(session) ||
+      session.folder.uri.toString() !== folder.uri.toString() ||
+      session.run.profile !== profile
+    )
+      return;
+    return { capturedAt: session.updatedAt, snapshot: session.run.snapshot() };
   }
 
   workspaceChanged(): void {

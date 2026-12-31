@@ -31,6 +31,13 @@ export type DiramMetrics = {
   capacity: number;
   remaining: number;
 };
+export type MemoryRegion = {
+  name: string;
+  used: number;
+  capacity?: number;
+  remaining?: number;
+  sections: { name: string; bytes: number }[];
+};
 export type TestMetrics = {
   tests: number;
   failed: number;
@@ -42,11 +49,19 @@ export type BuildRecord = {
   name: string;
   operation: BuildOperation;
   status: BuildStatus;
+  observedAt?: number;
   exitCode?: number;
   reason?: string;
   firmware?: FirmwareMetrics;
   diram?: DiramMetrics;
+  memory?: MemoryRegion[];
   tests?: TestMetrics;
 };
 export type BuildStatus =
   'running' | 'passed' | 'failed' | 'cancelled' | 'unavailable';
+
+export function recordOf(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}

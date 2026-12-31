@@ -8,9 +8,13 @@ import { firmwareProfiles } from './core/buildTypes';
 import { studioIds } from './core/studioIds';
 import { SerialMonitor } from './serial/serialMonitor';
 import { registerSimulatorCommands } from './simulator/simulatorCommands';
+import { openAdvPinMap } from './views/advPinMapPanel';
+import { DiagnosticReportPanel } from './views/diagnosticReportPanel';
 import { FirmwareManager } from './views/firmwareManager';
+import { openMemoryAnalyzer } from './views/memoryAnalyzer';
 import { PhysicalLab } from './views/physicalLab';
 import { ProjectTree } from './views/projectTree';
+import { openRecovery } from './views/recoveryManager';
 import { SetupWizard } from './views/setupWizard';
 import { SimulatorPreview } from './views/simulatorPreview';
 import { readLocalMarker } from './workspace/localMarkers';
@@ -64,6 +68,13 @@ export function activate(
   const serial = new SerialMonitor(() => tree.refresh());
   const setup = new SetupWizard(history, () => serial.status);
   const physical = new PhysicalLab(history);
+  const report = new DiagnosticReportPanel(
+    archive,
+    history,
+    () => center.records(),
+    (folder) => preview.reportEvidence(folder),
+    (folder, profile) => physical.reportEvidence(folder, profile),
+  );
   context.subscriptions.push(
     tree,
     vscode.window.createTreeView(studioIds.projects, {
@@ -76,18 +87,31 @@ export function activate(
       center.workspaceChanged();
       setup.workspaceChanged();
       physical.workspaceChanged();
+      report.workspaceChanged();
       serial.workspaceChanged();
     }),
     ...registerSimulatorCommands((folder) => preview.usesProject(folder)),
     center,
     ...center.commands(),
+    vscode.commands.registerCommand(studioIds.advPinMap, openAdvPinMap),
     ...firmwareManager.commands(),
+    vscode.commands.registerCommand(studioIds.recoveryPackage, () =>
+      openRecovery(archive),
+    ),
+    vscode.commands.registerCommand(studioIds.exportRecoveryPackage, () =>
+      openRecovery(archive, true),
+    ),
+    vscode.commands.registerCommand(studioIds.memoryAnalyzer, () =>
+      openMemoryAnalyzer(history, center.records()),
+    ),
     serial,
     ...serial.commands(),
     setup,
     setup.command(),
     physical,
     physical.command(),
+    report,
+    report.command(),
     preview,
     vscode.commands.registerCommand(studioIds.previewSimulator, () =>
       preview.open(),
