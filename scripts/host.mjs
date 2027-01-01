@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -9,10 +9,18 @@ const buildCenter = process.argv.includes('--build-center');
 const setup = process.argv.includes('--setup');
 const physical = process.argv.includes('--physical-lab');
 const memory = process.argv.includes('--memory-analyzer');
+const idf = process.argv.includes('--esp-idf-inspector');
 const report = process.argv.includes('--diagnostic-report');
 const recovery = process.argv.includes('--recovery-package');
 const fixture =
-  simulate || buildCenter || setup || physical || memory || report || recovery
+  simulate ||
+  buildCenter ||
+  setup ||
+  physical ||
+  memory ||
+  report ||
+  recovery ||
+  idf
     ? await mkdtemp(join(tmpdir(), 'basalt-task-host-'))
     : undefined;
 try {
@@ -48,6 +56,52 @@ try {
       }),
     );
     await writeFile(join(fixture, 'main.cpp'), 'int main() { return 0; }\n');
+    if (idf) {
+      const fw = join(fixture, 'firmware', 'cardputer-adv');
+      await mkdir(fw, { recursive: true });
+      await mkdir(join(fixture, 'tools'));
+      await writeFile(
+        join(fw, 'sdkconfig.defaults'),
+        [
+          'CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384',
+          'CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y',
+          'CONFIG_PARTITION_TABLE_CUSTOM=y',
+          'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"',
+          'CONFIG_PARTITION_TABLE_OFFSET=0x8000',
+          'CONFIG_FATFS_LFN_STACK=y',
+          'CONFIG_FATFS_MAX_LFN=64',
+        ].join('\n'),
+      );
+      await writeFile(
+        join(fw, 'sdkconfig'),
+        [
+          'CONFIG_IDF_TARGET="esp32s3"',
+          'CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384',
+          '# CONFIG_BASALT_SD_SMOKE is not set',
+          '# CONFIG_BASALT_MOCK_NETWORK is not set',
+          '# CONFIG_BASALT_BATTERY_MV is not set',
+        ].join('\n'),
+      );
+      await writeFile(
+        join(fixture, 'tools', 'check-cardputer.sh'),
+        [
+          'smoke=n',
+          'diag=n',
+          'case ${1-} in',
+          'interactive) ;;',
+          'smoke) smoke=y ;;',
+          'diagnostics) diag=y ;;',
+          '*) echo "Expected interactive, smoke or diagnostics" >&2; exit 2 ;;',
+          'esac',
+          'cat > "$out/variant.defaults" <<EOF',
+          'CONFIG_BASALT_SD_SMOKE=$smoke',
+          'CONFIG_BASALT_MOCK_NETWORK=$diag',
+          'CONFIG_BASALT_BATTERY_MV=$diag',
+          'EOF',
+          '-DSDKCONFIG_DEFAULTS="$PWD/sdkconfig.defaults;$out/variant.defaults" build size',
+        ].join('\n'),
+      );
+    }
   }
   await runTests({
     version: '1.100.0',
@@ -59,6 +113,10 @@ try {
       ...(fixture && setup ? { BSST_SETUP_HOST: '1' } : {}),
       ...(fixture && physical ? { BSST_PHYSICAL_HOST: '1' } : {}),
       ...(fixture && memory ? { BSST_MEMORY_HOST: '1' } : {}),
+      ...(fixture && idf ? { BSST_IDF_HOST: '1' } : {}),
+      ...(process.env.BSST_IDF_CAPTURE === '1'
+        ? { BSST_IDF_CAPTURE: '1' }
+        : {}),
       ...(fixture && report ? { BSST_REPORT_HOST: '1' } : {}),
       ...(fixture && recovery ? { BSST_RECOVERY_PACKAGE_HOST: '1' } : {}),
 

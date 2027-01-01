@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import {
   type BuildRecord,
+  type ConfigValues,
   type DiramMetrics,
   type FirmwareMetrics,
   type FirmwareProfile,
@@ -9,6 +10,7 @@ import {
   type MemoryRegion,
   recordOf,
 } from '../core/buildTypes';
+import { validConfig } from '../core/espIdfConfig';
 import {
   consistentMemorySections,
   validMemorySections,
@@ -26,6 +28,7 @@ export interface HistoryEntry {
   readonly firmware?: FirmwareMetrics;
   readonly diram?: DiramMetrics;
   readonly memory?: MemoryRegion[];
+  readonly config?: ConfigValues;
 }
 export interface HistoryStorage {
   get(key: string): unknown;
@@ -102,6 +105,13 @@ function identity(
     row.time <= 8640000000000000
   );
 }
+function successfulConfig(
+  status: Status,
+  value: unknown,
+): { config?: ConfigValues } {
+  const config = status === 'passed' ? validConfig(value) : undefined;
+  return config ? { config } : {};
+}
 function sanitize(value: unknown): HistoryEntry | undefined {
   const row = recordOf(value);
   if (!row || !identity(row)) return undefined;
@@ -113,6 +123,7 @@ function sanitize(value: unknown): HistoryEntry | undefined {
     diram,
   );
   const measured = status === 'passed' || status === 'failed';
+
   return {
     checkout,
     profile,
@@ -121,6 +132,7 @@ function sanitize(value: unknown): HistoryEntry | undefined {
     ...(measured && firmware ? { firmware } : {}),
     ...(measured && diram ? { diram } : {}),
     ...(measured && memory ? { memory } : {}),
+    ...successfulConfig(status, row.config),
   };
 }
 function bounded(values: readonly HistoryEntry[]): HistoryEntry[] {
@@ -213,6 +225,7 @@ export class FirmwareHistory {
       firmware: record.firmware,
       diram: record.diram,
       memory: record.memory,
+      config: record.config,
     });
     if (!entry) return;
     this.entries = bounded([entry, ...this.entries]);

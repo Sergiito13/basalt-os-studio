@@ -21,3 +21,5 @@ The [local diagnostic report](docs/diagnostic-report.md) collects selected archi
 The [Cardputer ADV pin map](docs/adv-pin-map.md) is an interactive reference and conservative assignment-review tool. It does not configure or access hardware.
 
 The [local recovery package manager](docs/recovery-package-manager.md) verifies complete factory firmware artifacts and exports an explicit local copy, without device access.
+
+The [ESP-IDF configuration inspector](docs/esp-idf-inspector.md) compares reviewed profile declarations with bounded observed build evidence, without changing firmware.

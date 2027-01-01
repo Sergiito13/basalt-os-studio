@@ -197,6 +197,16 @@ it('copies only fixed recovery artifacts from the fresh successful disposable re
   );
   await writeFile(join(build, 'flasher_args.json'), '{}');
   await writeFile(join(build, 'private.txt'), 'must not copy');
+  await writeFile(
+    join(root, 'basalt-adv.12345678', 'sdkconfig'),
+    [
+      'CONFIG_IDF_TARGET="esp32s3"',
+      '# CONFIG_BASALT_SD_SMOKE is not set',
+      'CONFIG_PARTITION_TABLE_OFFSET=0x8000',
+      'CONFIG_PRIVATE_KEY="not for capture"',
+      'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="not for capture"',
+    ].join('\n'),
+  );
   await writeFile(join(root, 'tools', 'check-cardputer.sh'), 'exit 0\n');
   const plan = await planBuild(root, process.platform, 'interactive', () =>
     Promise.resolve('sha256:' + 'a'.repeat(64)),
@@ -237,6 +247,13 @@ it('copies only fixed recovery artifacts from the fresh successful disposable re
       payload,
     );
     expect(await readFile(app)).toEqual(payload);
+    expect(
+      (
+        await readFile(join(root, 'result', 'config-evidence.txt'), 'utf8')
+      ).trim(),
+    ).toBe(
+      'CONFIG_IDF_TARGET="esp32s3"\n# CONFIG_BASALT_SD_SMOKE is not set\nCONFIG_PARTITION_TABLE_OFFSET=0x8000',
+    );
     expect(await readFile(join(root, 'result', 'bootloader.bin'))).toEqual(
       payload,
     );

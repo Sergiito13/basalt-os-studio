@@ -3,7 +3,7 @@ import type { Stats } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { fixedPathStatus } from '../build/buildPlan';
+import { fixedPathStatus } from '../workspace/fixedPaths';
 
 export const artifactParts = [
   'firmware',

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { lstat, mkdtemp, realpath } from 'node:fs/promises';
+import { mkdtemp, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import {
@@ -10,7 +10,9 @@ import {
   isFirmwareProfile,
   operationLabel,
 } from '../core/buildTypes';
+import { configKeys } from '../core/espIdfConfig';
 import { planSimulator } from '../simulator/desktopSimulator';
+import { fixedPathStatus } from '../workspace/fixedPaths';
 import { cleanupResult } from './buildResults';
 
 export const idfImage = 'espressif/idf:v5.5.4';
@@ -66,6 +68,12 @@ if [ "$rc" -eq 0 ]; then
       if [ "$size" -gt 0 ] && [ "$size" -le 8388608 ]; then
         cp -- "$bin" /studio-result/application.bin || echo "Studio: application copy unavailable" >&2
       fi
+    fi
+    config="\${dirs[0]}/sdkconfig"
+    if [ -f "$config" ] && [ ! -L "$config" ] && [ "$(wc -c < "$config")" -le 262144 ]; then
+      keys='${configKeys.map((key) => key.slice(7)).join('|')}'
+      # Never copy the full sdkconfig or arbitrary string/path values.
+      grep -E '^(CONFIG_('"$keys"')=([yn]|[0-9]{1,10}|0x[0-9a-fA-F]{1,8}|"(esp32(s2|s3|c2|c3|c5|c6|c61|h2|h4|p4)?|partitions[.]csv)")|# CONFIG_('"$keys"') is not set)$' "$config" > /studio-result/config-evidence.txt || true
     fi
     build="\${dirs[0]}/build"
     if [ ! -L "$build/bootloader" ] && [ ! -L "$build/partition_table" ]; then
@@ -132,31 +140,6 @@ export async function inspectCachedImage(
 
 function mountSafe(path: string): boolean {
   return !/[,\r\n"]/.test(path);
-}
-
-export async function fixedPathStatus(
-  root: string,
-  parts: readonly string[],
-): Promise<'present' | 'missing' | 'unavailable'> {
-  try {
-    let path = root;
-    for (const [index, part] of parts.entries()) {
-      path = join(path, part);
-      const entry = await lstat(path);
-      if (
-        entry.isSymbolicLink() ||
-        (index === parts.length - 1 ? !entry.isFile() : !entry.isDirectory())
-      )
-        return 'unavailable';
-    }
-    return relative(root, await realpath(path)) === join(...parts)
-      ? 'present'
-      : 'unavailable';
-  } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-      ? 'missing'
-      : 'unavailable';
-  }
 }
 
 async function fixedPath(

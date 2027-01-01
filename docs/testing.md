@@ -38,3 +38,5 @@ synthetic text or inert mocked transport. Real VS Code host verifies
 the analyzer opens, reuses one tab and closes without enumeration.
 
 Visual regression tests verify exact RGB565 pixel arithmetic, frame bounds, explicit session snapshots and text-input exclusion. Optional bridge host verification compares two genuine menu frames.
+
+ESP-IDF inspector: parser, guarded fixed files, profile projections, reviewed symbols, incompatible combinations, bounded synthetic build capture and history tests. Run npm run test:host -- --esp-idf-inspector for the native inert fixture.

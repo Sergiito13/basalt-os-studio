@@ -515,6 +515,29 @@ async function verifySerialAnalyzer() {
     'BSST-022 actual VS Code serial panel opened, reused and closed without enumerating ports.',
   );
 }
+async function verifyEspIdfPanel() {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  assert.ok(folder, 'Expected recognized disposable ESP-IDF fixture');
+  await vscode.commands.executeCommand('basaltStudio.firmware.espIdfInspector');
+  const tabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter(
+        (tab) =>
+          tab.label === 'ESP-IDF configuration inspector' &&
+          tab.input instanceof vscode.TabInputWebview,
+      );
+  const deadline = Date.now() + 5000;
+  while (!tabs().length && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(tabs().length, 1, 'Expected real ESP-IDF inspector panel');
+  console.log(
+    'ESP-IDF native webview opened with local synthetic configuration; no build or device operation.',
+  );
+  if (process.env.BSST_IDF_CAPTURE === '1')
+    await new Promise((resolve) => setTimeout(resolve, 25000));
+  await vscode.window.tabGroups.close(tabs());
+}
 async function verifyMemoryPanel() {
   const { FirmwareHistory } = require('../dist/build/firmwareHistory.js');
   const { openMemoryAnalyzer } = require('../dist/views/memoryAnalyzer.js');
@@ -696,6 +719,7 @@ async function verifyDevicePanels() {
   if (process.env.BSST_RECOVERY_PACKAGE_HOST === '1')
     await verifyRecoveryPanel();
   if (process.env.BSST_MEMORY_HOST === '1') await verifyMemoryPanel();
+  if (process.env.BSST_IDF_HOST === '1') await verifyEspIdfPanel();
   if (process.env.BSST_SETUP_HOST === '1') await verifySetupPanel();
   if (process.env.BSST_PHYSICAL_HOST === '1') await verifyPhysicalPanel();
   if (process.env.BSST_REPORT_HOST === '1') await verifyDiagnosticPanel();
@@ -735,6 +759,7 @@ exports.run = async function () {
   assert.ok(commands.includes('basaltStudio.firmware.compare'));
   assert.ok(commands.includes('basaltStudio.device.advPinMap'));
   assert.ok(commands.includes('basaltStudio.firmware.memoryAnalyzer'));
+  assert.ok(commands.includes('basaltStudio.firmware.espIdfInspector'));
   assert.ok(commands.includes('basaltStudio.firmware.recoveryPackage'));
   assert.ok(commands.includes('basaltStudio.firmware.exportRecoveryPackage'));
   assert.ok(commands.includes('basaltStudio.firmware.delete'));

@@ -22,6 +22,7 @@ import {
 import { type BuildPlan, planBuild } from './buildPlan';
 import {
   cleanupResult,
+  readConfigEvidence,
   readDiramMetrics,
   readFirmwareMetrics,
   readMemorySections,
@@ -277,21 +278,26 @@ export class BuildCenter implements vscode.Disposable {
     if (run.cancelled || !this.stillAllowed(run.folder)) execution.terminate();
   }
 
+  private async firmwareDetails(folder: string, exitCode: number) {
+    const firmware = await readFirmwareMetrics(folder);
+    const diram = await readDiramMetrics(folder);
+    const config =
+      exitCode === 0 ? await readConfigEvidence(folder) : undefined;
+    const memory = consistentMemorySections(
+      await readMemorySections(folder),
+      diram,
+    );
+    return {
+      ...(firmware ? { firmware } : {}),
+      ...(diram ? { diram } : {}),
+      ...(memory ? { memory } : {}),
+      ...(config ? { config } : {}),
+    };
+  }
   private async details(run: Run, exitCode: number | undefined) {
     if (!run.result || run.cancelled || exitCode === undefined) return {};
-    if (isFirmwareProfile(run.operation)) {
-      const firmware = await readFirmwareMetrics(run.result);
-      const diram = await readDiramMetrics(run.result);
-      const memory = consistentMemorySections(
-        await readMemorySections(run.result),
-        diram,
-      );
-      return {
-        ...(firmware ? { firmware } : {}),
-        ...(diram ? { diram } : {}),
-        ...(memory ? { memory } : {}),
-      };
-    }
+    if (isFirmwareProfile(run.operation))
+      return this.firmwareDetails(run.result, exitCode);
     const tests = await readTestMetrics(run.result);
     return tests ? { tests } : {};
   }

@@ -7,7 +7,13 @@ import type {
   FirmwareMetrics,
   TestMetrics,
 } from '../core/buildTypes';
+import { parseConfig, validConfig } from '../core/espIdfConfig';
 import { memoryTextLimit, parseMemorySections } from './memorySections';
+
+export async function readConfigEvidence(folder: string) {
+  const text = await readPrefix(folder, 'config-evidence.txt', 8192, true);
+  return text === undefined ? undefined : validConfig(parseConfig(text));
+}
 
 export async function readMemorySections(folder: string) {
   const text = await readPrefix(
