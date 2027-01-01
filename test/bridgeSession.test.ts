@@ -549,3 +549,59 @@ it('cancels a suite on manual input, hide and stop, and fails unexpected exit', 
     await session.stop();
   }
 });
+
+const standbyFixture = [
+  'const expected=[...Array(9).fill(1),131,131,131,13,130,130,130,13,131,131,13,1,1,1,1,115,115,116,117,100,105,111,13];',
+  'let index=0;const send=(fill)=>process.stdout.write(Buffer.concat([Buffer.from([66,83,70,49,240,0,135,0]),Buffer.alloc(64800,fill)]));',
+  'send(9);process.stdin.on("data",d=>{for(const b of d){if(b!==expected[index])process.exit(2);index++;send(index===12||index===32?5:index===17?6:index===19?7:index>=20&&index<=24?0:index===25?8:9)}});',
+].join('');
+it('runs the fixed BSF1 standby bank on a fresh isolated bridge and reports only acknowledged outcomes', async () => {
+  const runner = vi.fn(launch(standbyFixture));
+  const session = new BridgeSession(vi.fn(), vi.fn(), runner);
+  try {
+    session.start('unused', 'unused', 'standby');
+    expect(runner).toHaveBeenCalledWith('unused', 'unused', 'standby');
+    await vi.waitFor(
+      () => expect(session.standbySnapshot.status).toBe('passed'),
+      { timeout: 10000 },
+    );
+    expect(session.standbySnapshot.acknowledged).toBe(32);
+    expect(session.replaySnapshot.available).toBe(false);
+    expect(session.suiteSnapshot.available).toBe(false);
+    await session.stop();
+    expect(session.standbySnapshot.status).toBe('passed');
+  } finally {
+    await session.stop();
+  }
+}, 12000);
+it('cancels the standby bank without forwarding manual input, ignores late ACK, and refuses metadata-bearing bridge', async () => {
+  const session = new BridgeSession(vi.fn(), vi.fn(), launch(standbyFixture));
+  try {
+    session.start('unused', 'unused', 'standby');
+    await vi.waitFor(() =>
+      expect(session.standbySnapshot.acknowledged).toBeGreaterThan(0),
+    );
+    session.key(65);
+    expect(session.standbySnapshot.status).toBe('cancelled');
+    const count = session.standbySnapshot.acknowledged;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(session.standbySnapshot.acknowledged).toBe(count);
+    expect(session.state).toBe('running');
+  } finally {
+    await session.stop();
+  }
+  const metadata =
+    'process.stdout.write(Buffer.concat([Buffer.from([66,83,70,50,240,0,135,0]),Buffer.alloc(64800),Buffer.alloc(168)]));process.stdin.resume();';
+  const invalid = new BridgeSession(vi.fn(), vi.fn(), launch(metadata));
+  try {
+    invalid.start('unused', 'unused', 'standby');
+    await vi.waitFor(() => expect(invalid.state).toBe('error'));
+    expect(invalid.standbySnapshot).toMatchObject({
+      status: 'failed',
+      failure: 'bridge',
+      acknowledged: 0,
+    });
+  } finally {
+    await invalid.stop();
+  }
+});

@@ -83,6 +83,10 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     energyOff = button({ energy: '142' }),
     energyWake = button({ energy: '143' }),
     battery = button({ energy: '144' });
+  const standbyStart = button({ action: 'startStandby' }),
+    standbyCancel = button({ action: 'cancelStandby' });
+  const standbyStatus = { textContent: '' },
+    standbyTimeline = { textContent: '' };
   const energyStatus = { textContent: '' },
     energyBattery = { textContent: '' },
     energyDwell = { textContent: '' },
@@ -124,6 +128,8 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
       restart,
       hardwareStart,
       energyStart,
+      standbyStart,
+      standbyCancel,
       storageStart,
       recoveryStart,
       capabilityStart,
@@ -203,6 +209,8 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['hardware-status', hardwareStatus],
     ['hardware-observations', hardwareObservations],
     ['energy-status', energyStatus],
+    ['standby-status', standbyStatus],
+    ['standby-timeline', standbyTimeline],
     ['storage-status', storageStatus],
     ['storage-total', storageTotal],
     ['storage-used', storageUsed],
@@ -248,6 +256,39 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   });
   const emit = (data: unknown) => windowListeners.get('message')?.({ data });
   expect(messages).toHaveBeenCalledWith({ type: 'ready' });
+  expect(standbyStart.disabled).toBe(false);
+  trigger(standbyStart, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'startStandby' });
+  emit({ type: 'status', status: 'running' });
+  emit({
+    type: 'diagnostics',
+    standby: {
+      status: 'running',
+      acknowledged: 20,
+      total: 32,
+      observations: [{ id: 'dark', ack: 20 }],
+    },
+  });
+  expect(standbyStatus.textContent).toContain('20 / 32');
+  expect(standbyTimeline.textContent).toContain('black framebuffer');
+  expect(standbyCancel.disabled).toBe(false);
+  trigger(standbyCancel, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'cancelStandby' });
+  emit({
+    type: 'diagnostics',
+    standby: {
+      status: 'failed',
+      failure: 'resume',
+      acknowledged: 32,
+      total: 32,
+      observations: [],
+    },
+  });
+  expect(standbyStatus.textContent).toContain('failed');
+  expect(standbyStatus.textContent).toContain('authenticated return');
+  expect(standbyCancel.disabled).toBe(true);
+  emit({ type: 'diagnostics' });
+  emit({ type: 'status', status: 'stopped' });
   emit({
     type: 'diagnostics',
     replay: { available: true, status: 'idle', completed: 0, total: 0 },

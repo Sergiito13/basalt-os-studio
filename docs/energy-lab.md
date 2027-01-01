@@ -43,3 +43,11 @@ The normal tests cover malformed packets, explicit opt-in, exact controls,
 legacy modes, bounded timeline and webview behavior. For genuine local host
 acceptance set `BSST_BRIDGE_HOST_ROOT` to the compiled companion and
 `BSST_ENERGY_HOST=1` before the existing host smoke command.
+
+Compatibility note: the native companion journal adds codes 35–38 for
+battery saver enabled/disabled, settings saved and busy sessions. Critical
+5% battery produces the valid BSF4 off observation and code 35. Studio
+decodes this bounded extended vocabulary (BSF3–7), while BSF2 keeps its
+original 0–30 limit and unknown codes remain errors. This correction was
+reproduced against companion binaries both before and after the ADV
+standby feature.

@@ -46,6 +46,9 @@ it('renders an ADV canvas, nonce-bound script and controls without outside resou
   expect(html).toContain('Regression suite');
   expect(html).toContain('id="suite-run"');
   expect(html).toContain('Energy laboratory (SIM)');
+  expect(html).toContain('Standby power bank (SIM)');
+  expect(html).toContain('data-action="startStandby"');
+  expect(html).toContain('data-action="cancelStandby"');
   expect(html).toContain('Performance laboratory (BSST-018)');
   expect(html).toContain('data-action="startPerformance"');
   expect(html).toContain('data-action="startEnergy"');
@@ -216,6 +219,13 @@ it('requires a trusted local recognized project and fixed built bridge before ex
       type: 'diagnostics',
       snapshot: undefined,
       timeline: [],
+      standby: {
+        status: 'idle',
+        failure: undefined,
+        acknowledged: 0,
+        total: 32,
+        observations: [],
+      },
       replay: { status: 'idle', completed: 0, total: 0, available: false },
       suite: { status: 'idle', rows: [], available: false },
       suiteComparison: { status: 'notRequested' },

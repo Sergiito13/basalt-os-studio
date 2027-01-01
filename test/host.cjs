@@ -270,9 +270,45 @@ async function verifyPerformanceBridge(BridgeSession, plan) {
   }
 }
 
+async function verifyStandbyBridge(BridgeSession, plan) {
+  const session = new BridgeSession(
+    () => {},
+    () => {},
+  );
+  try {
+    session.start(plan.command, plan.cwd, 'standby');
+    const limit = Date.now() + 12000;
+    while (session.standbySnapshot.status === 'running' && Date.now() < limit)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(
+      session.standbySnapshot.status,
+      'passed',
+      JSON.stringify(session.standbySnapshot),
+    );
+    assert.equal(session.standbySnapshot.acknowledged, 32);
+    assert.deepEqual(
+      session.standbySnapshot.observations.map((o) => o.id),
+      ['reference', 'selection', 'dark', 'idle', 'wake', 'resume'],
+    );
+    await session.stop();
+    session.start(plan.command, plan.cwd, 'standby');
+    const nextLimit = Date.now() + 5000;
+    while (!session.standbySnapshot.acknowledged && Date.now() < nextLimit)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(session.standbySnapshot.acknowledged > 0);
+    session.setVisible(false);
+    assert.equal(session.standbySnapshot.status, 'cancelled');
+  } finally {
+    await session.stop();
+  }
+  console.log(
+    'Genuine BSF1 standby bank: 32 acknowledged requests, dark idle, consumed wake key, exact authenticated return and cancellation.',
+  );
+}
 async function verifyOptionalLabs(BridgeSession, plan) {
   for (const [flag, verify] of [
     ['BSST_ENERGY_HOST', verifyEnergyBridge],
+    ['BSST_STANDBY_HOST', verifyStandbyBridge],
     ['BSST_STORAGE_HOST', verifyStorageBridge],
     ['BSST_RECOVERY_HOST', verifyRecoveryBridge],
     ['BSST_CAPABILITIES_HOST', verifyCapabilitiesBridge],

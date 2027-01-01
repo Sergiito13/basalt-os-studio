@@ -6,7 +6,7 @@ import {
   isKey,
   previewAction,
 } from '../src/simulator/bridgeProtocol';
-import { decodeDiagnostics } from '../src/simulator/diagnostics';
+import { decodeDiagnostics, eventNames } from '../src/simulator/diagnostics';
 
 const packet = () =>
   Buffer.concat([
@@ -44,6 +44,8 @@ it('validates message shapes and only accepts enumerated input', () => {
     'startRecoveryCorrupt',
     'startRecoveryStable',
     'startCapabilities',
+    'startStandby',
+    'cancelStandby',
     'visualBaseline',
     'visualCurrent',
     'visualClear',
@@ -211,7 +213,7 @@ it('retains the BSF2 event vocabulary but exposes the four real supervisor event
   expect(reader.diagnostics?.events).toEqual(
     [31, 32, 33, 34].map((code, seconds) => ({ code, seconds })),
   );
-  diagnostic[8] = 35;
+  diagnostic[8] = 39;
   expect(() =>
     new FrameReader().push(
       Buffer.concat([modern.subarray(0, 64808), diagnostic, Buffer.alloc(5)]),
@@ -322,4 +324,47 @@ it('accepts only validated bounded suite routes and explicit cancellation', () =
     { type: 'cancelSuite', code: 13 },
   ])
     expect(previewAction(value)).toBeUndefined();
+});
+
+it('accepts verified native saver and session event codes only for the extended vocabulary, including critical BSF4', () => {
+  const diagnostic = Buffer.alloc(168);
+  diagnostic[3] = 4;
+  for (let i = 0; i < 4; i++) {
+    diagnostic[8 + 5 * i] = 35 + i;
+    diagnostic.writeUInt32LE(i, 9 + 5 * i);
+  }
+  expect(() => decodeDiagnostics(diagnostic)).toThrow('Invalid event');
+  expect(decodeDiagnostics(diagnostic, true).events).toEqual(
+    [35, 36, 37, 38].map((code, seconds) => ({ code, seconds })),
+  );
+  expect(eventNames.slice(35)).toEqual([
+    'Battery saver enabled',
+    'Battery saver disabled',
+    'Settings saved',
+    'Sessions busy',
+  ]);
+  const energy = Buffer.alloc(40);
+  energy.set([3, 0, 5, 1]);
+  const header = Buffer.from([66, 83, 70, 52, 240, 0, 135, 0]);
+  const reader = new FrameReader();
+  expect(
+    reader.push(
+      Buffer.concat([header, Buffer.alloc(frameBytes), diagnostic, energy]),
+    ),
+  ).toHaveLength(86400);
+  expect(reader.diagnostics?.energy).toMatchObject({
+    state: 3,
+    battery: 5,
+    brightness: 0,
+    low: true,
+  });
+  for (const code of [39, 255]) {
+    diagnostic[8] = code;
+    expect(() => decodeDiagnostics(diagnostic, true)).toThrow('Invalid event');
+    expect(() =>
+      new FrameReader().push(
+        Buffer.concat([header, Buffer.alloc(frameBytes), diagnostic, energy]),
+      ),
+    ).toThrow('Invalid event');
+  }
 });

@@ -49,6 +49,8 @@ const controlActions = [
   'start',
   'startHardware',
   'startEnergy',
+  'startStandby',
+  'cancelStandby',
   'startStorage',
   'startCapabilities',
   'startPerformance',

@@ -42,6 +42,7 @@ const startModes = {
   start: 'diagnostics',
   startHardware: 'hardware',
   startEnergy: 'energy',
+  startStandby: 'standby',
   startStorage: 'storage',
   startPerformance: 'performance',
   startCapabilities: 'capabilities',
@@ -131,11 +132,11 @@ export class SimulatorPreview implements vscode.Disposable {
         if (this.session !== session) return;
         const unchanged = diagnostics?.energy && lastPosted === frame;
         this.observeFrame(frame, diagnostics);
-        if (diagnostics?.energy && !diagnostics.bootStep)
-          this.energyTimeline.observe(diagnostics.energy);
+        this.observeEnergy(diagnostics);
+        if (this.shouldPostDiagnostics(panel.visible, posting))
+          this.sendDiagnostics();
         if (panel.visible && !posting) {
           posting = true;
-          this.sendDiagnostics();
           if (unchanged) {
             posting = false;
             return;
@@ -206,6 +207,13 @@ export class SimulatorPreview implements vscode.Disposable {
     });
   }
 
+  private observeEnergy(diagnostics?: DiagnosticSnapshot): void {
+    if (diagnostics?.energy && !diagnostics.bootStep)
+      this.energyTimeline.observe(diagnostics.energy);
+  }
+  private shouldPostDiagnostics(visible: boolean, posting: boolean): boolean {
+    return visible && (!posting || this.mode === 'standby');
+  }
   private sendPerformance(): void {
     void this.panel?.webview.postMessage({
       type: 'performance',
@@ -224,6 +232,7 @@ export class SimulatorPreview implements vscode.Disposable {
       type: 'diagnostics',
       snapshot: this.diagnostics,
       timeline: this.energyTimeline.events,
+      standby: this.session?.standbySnapshot,
       replay: this.session?.replaySnapshot,
       suite: this.session?.suiteSnapshot,
       suiteComparison: this.suiteComparison.snapshot,
@@ -289,18 +298,27 @@ export class SimulatorPreview implements vscode.Disposable {
     return { folder, plan };
   }
 
+  private canStartMode(mode: BridgeMode): boolean {
+    return mode !== 'standby' || this.panel?.visible === true;
+  }
+  private canStart(
+    session: BridgeSession | undefined,
+    mode: BridgeMode,
+  ): session is BridgeSession {
+    return (
+      !!session &&
+      !this.selecting &&
+      !session.active &&
+      vscode.workspace.isTrusted &&
+      this.canStartMode(mode)
+    );
+  }
   private async start(
     preferred?: vscode.WorkspaceFolder,
     mode: BridgeMode = 'diagnostics',
   ): Promise<void> {
     const session = this.session;
-    if (
-      !session ||
-      this.selecting ||
-      session.active ||
-      !vscode.workspace.isTrusted
-    )
-      return;
+    if (!this.canStart(session, mode)) return;
     this.selecting = true;
     const token = ++this.generation;
     this.sendStatus('starting');
@@ -314,6 +332,10 @@ export class SimulatorPreview implements vscode.Disposable {
         token !== this.generation
       )
         return;
+      if (!this.canStartMode(mode)) {
+        this.sendStatus(session.state);
+        return;
+      }
       this.visualRegression.start(prepared.folder.uri.toString());
       this.suiteComparison.reset();
       session.start(prepared.plan.command, prepared.plan.cwd, mode);
@@ -388,6 +410,7 @@ export class SimulatorPreview implements vscode.Disposable {
       const allowed = this.visualRegression.allowed;
       this.visualRegression.input(code);
       session.key(code);
+      if (this.mode === 'standby') this.sendDiagnostics();
       if (allowed !== this.visualRegression.allowed) this.sendVisual();
     }
   }
@@ -560,14 +583,22 @@ export class SimulatorPreview implements vscode.Disposable {
     }
   }
 
+  private hasOpenFolder(): boolean {
+    return !!this.folder && stillOpen(this.folder);
+  }
   private async handleAuxiliary(
     session: BridgeSession,
     action: PreviewAction,
   ): Promise<void> {
+    if (action.type === 'cancelStandby') {
+      session.cancelStandby();
+      this.sendDiagnostics();
+      return;
+    }
     if (action.type === 'diagnostic') this.inject(session, action.code);
-    if (action.type === 'energy' && this.folder && stillOpen(this.folder))
+    if (action.type === 'energy' && this.hasOpenFolder())
       session.energy(action.code);
-    if (action.type === 'storage' && this.folder && stillOpen(this.folder))
+    if (action.type === 'storage' && this.hasOpenFolder())
       session.storage(action.code);
     if (action.type === 'exportDiagnostics') await this.exportDiagnostics();
     if (action.type === 'appearance')
