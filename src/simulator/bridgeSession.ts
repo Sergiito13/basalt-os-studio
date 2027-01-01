@@ -10,6 +10,7 @@ import {
 import { type EnergyCommand, isEnergyCommand } from './energy';
 import { type PerformanceResult, PerformanceRun } from './performance';
 import { RegressionSuite } from './regressionSuite';
+import { StandbyRun } from './standbyRun';
 import { isStorageCommand, type StorageCommand } from './storage';
 import { type ReplayPreset, TestReplay } from './testReplay';
 
@@ -19,6 +20,7 @@ export type BridgeMode =
   | 'diagnostics'
   | 'hardware'
   | 'energy'
+  | 'standby'
   | 'storage'
   | 'capabilities'
   | 'performance'
@@ -47,7 +49,7 @@ export function spawnBridge(
     recoveryCorrupt: '--recovery-corrupt',
     recoveryStable: '--recovery-stable',
   } as const;
-  return spawn(command, [args[mode]], {
+  return spawn(command, mode === 'standby' ? [] : [args[mode]], {
     cwd,
     shell: false,
     windowsHide: true,
@@ -71,6 +73,7 @@ export class BridgeSession {
   private mode: BridgeMode = 'diagnostics';
   private replay = new TestReplay();
   private suite = new RegressionSuite();
+  private standby = new StandbyRun();
 
   constructor(
     private readonly status: (status: BridgeStatus) => void,
@@ -90,7 +93,10 @@ export class BridgeSession {
   }
   setVisible(visible: boolean): void {
     this.visible = visible;
-    if (!visible) this.cancelNavigation();
+    if (!visible) {
+      this.cancelNavigation();
+      this.standby.cancel();
+    }
     if (!visible && this.mode === 'performance' && !this.benchmark.done) {
       this.benchmark.cancel();
       this.results();
@@ -103,17 +109,20 @@ export class BridgeSession {
   }
 
   start(command: string, cwd: string, mode: BridgeMode = 'diagnostics'): void {
-    if (this.child) return;
+    if (this.child || (mode === 'standby' && !this.visible)) return;
     this.reader = new FrameReader();
     this.replay = new TestReplay();
     this.suite = new RegressionSuite();
     this.mode = mode;
+    this.standby = new StandbyRun();
+    if (mode === 'standby') this.standby.start();
     this.benchmark = new PerformanceRun();
     this.requestStarted = undefined;
     let child: ChildProcessWithoutNullStreams;
     try {
       child = this.launch(command, cwd, mode);
     } catch {
+      this.standby.fail('bridge');
       this.change('error');
       return;
     }
@@ -121,7 +130,10 @@ export class BridgeSession {
     this.change('starting');
     this.closed = new Promise((resolve) => {
       child.once('close', (code) => {
-        if (this.current !== 'stopping') this.suite.fail('bridge');
+        if (this.current !== 'stopping') {
+          this.suite.fail('bridge');
+          this.standby.fail('bridge');
+        }
         this.clear();
         this.child = undefined;
         if (this.current !== 'error')
@@ -148,6 +160,12 @@ export class BridgeSession {
     }, 250);
   }
 
+  get standbySnapshot() {
+    return this.standby.snapshot;
+  }
+  cancelStandby(): void {
+    this.standby.cancel();
+  }
   get replaySnapshot() {
     return {
       ...this.replay.snapshot,
@@ -215,6 +233,11 @@ export class BridgeSession {
     this.suite.acknowledge();
   }
   private poll(): void {
+    if (this.mode === 'standby') {
+      const code = this.standby.next();
+      if (code !== undefined) this.request(code);
+      return;
+    }
     this.validateNavigation();
     const key = this.suite.active ? this.suite.next() : this.replay.next();
     if (key !== undefined) this.request(key);
@@ -228,6 +251,10 @@ export class BridgeSession {
   }
 
   key(code: number): void {
+    if (this.mode === 'standby') {
+      if (isKey(code)) this.standby.cancel();
+      return;
+    }
     if (
       this.mode === 'performance' ||
       !isKey(code) ||
@@ -288,6 +315,7 @@ export class BridgeSession {
   }
 
   private clear(): void {
+    this.standby.cancel();
     this.cancelNavigation();
     clearInterval(this.timer);
     clearTimeout(this.deadline);
@@ -299,6 +327,7 @@ export class BridgeSession {
     if (!this.child || this.current === 'stopping' || this.current === 'error')
       return;
     this.suite.fail('bridge');
+    this.standby.fail('bridge');
     this.cancelReplay();
     this.change('error');
     this.clear();
@@ -311,6 +340,7 @@ export class BridgeSession {
   }
 
   private protocolMatches(): boolean {
+    if (this.mode === 'standby') return this.reader.diagnostics === undefined;
     const snapshot = this.reader.diagnostics;
     return (
       (this.mode === 'energy') === Boolean(snapshot?.energy) &&
@@ -338,6 +368,7 @@ export class BridgeSession {
       this.awaiting = false;
       if (this.current === 'starting') this.change('running');
       this.observeReplay();
+      this.standby.acknowledge(frame);
       if (this.reader.diagnostics) this.frame(frame, this.reader.diagnostics);
       else this.frame(frame);
       this.advanceBenchmark(receivedAt);

@@ -80,6 +80,7 @@ const required = [
   'extension/dist/simulator/visualRegression.js',
   'extension/dist/simulator/diagnostics.js',
   'extension/dist/simulator/energy.js',
+  'extension/dist/simulator/standbyRun.js',
   'extension/dist/simulator/performance.js',
   'extension/dist/simulator/storage.js',
   'extension/dist/simulator/bridgeSession.js',

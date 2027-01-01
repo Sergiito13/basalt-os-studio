@@ -266,6 +266,15 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 </div>
 <p>Results apply only to the host simulation. No battery, pixel, electronic or storage-media certification is claimed.</p>
 </details>
+<details class="zoom-panel" id="standby-bank">
+<summary>Standby power bank (SIM)</summary>
+<p>Run the actual ordinary BSF1 companion bridge in a fresh RAM-only demo. The fixed route selects safe standby in Battery settings, observes a fully black LCD, waits through four inactive poll replies, wakes with one demo key and verifies an exact authenticated return using the public demo key. Each check requires a complete native frame. No physical device or host power control.</p>
+<button type="button" data-action="startStandby">Run standby bank</button>
+<button type="button" data-action="cancelStandby" disabled>Cancel standby bank</button>
+<p id="standby-status" role="status">No standby test yet. Stop other simulator modes before starting.</p>
+<h3>Observed BSF1 timeline</h3><pre id="standby-timeline" aria-label="Standby bank acknowledged observations">No observations yet.</pre>
+<p>Only explicit locked standby is exercised here. Four inactive replies are not a physical timing or automatic timeout test. Use the independent BSF4 Energy laboratory below for simulated inactivity deadlines. Current, consumption, battery health, temperature and physical wake latency: N/D. Manual key input cancels the bank without dispatch; Stop or Restart starts a fresh demo. If the companion lacks this feature, the bank stops without entering its demo authentication sequence.</p>
+</details>
 <details class="zoom-panel" id="energy-lab">
 <summary>Energy laboratory (SIM)</summary>
 <p>Start the isolated BSF4 bridge. Advance to each inactivity deadline without waiting, use the public demo keyboard to test wake, and inject synthetic battery readings. No physical device or host power control.</p>

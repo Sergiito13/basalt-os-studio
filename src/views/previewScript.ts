@@ -52,7 +52,7 @@ selector.addEventListener('change', () => {
 document.getElementById('adv3d-toggle')?.addEventListener('click', () => { const scene = document.getElementById('adv3d'); const toggle = document.getElementById('adv3d-toggle'); if (!scene || !toggle) return; scene.hidden = !scene.hidden; toggle.textContent = scene.hidden ? '3D view' : 'Flat view'; });
 const controls = [...document.querySelectorAll('[data-action]')];
 const keys = [...document.querySelectorAll('[data-key]')];
-let running = false, shift = false, fn = false, benchmarkMode = false;
+let running = false, shift = false, fn = false, benchmarkMode = false, standbyRunning = false;
 function state(value) {
   running = value === 'running';
   const labels = {stopped:'Stopped - build the bridge, then Start',starting:'Starting...',running:'Running - isolated demo',stopping:'Stopping...',error:'Bridge unavailable or protocol error'};
@@ -60,6 +60,7 @@ function state(value) {
   for (const button of controls) {
     const action = button.dataset.action;
     button.disabled = action.startsWith('start') ? value !== 'stopped' && value !== 'error'
+      : action === 'cancelStandby' ? !standbyRunning || !running
       : action === 'stop' ? value !== 'running' && value !== 'starting'
       : !running;
   }
@@ -189,6 +190,16 @@ for (const button of hardwareButtons) button.addEventListener('click',()=>send(N
 const energyButtons = [...document.querySelectorAll('[data-energy]')];
 const energyNames = ${JSON.stringify(energyStates)};
 function text(id, value) { const element = document.getElementById(id); if (element && element.textContent !== value) element.textContent = value; }
+function showStandby(s) {
+  standbyRunning = s?.status === 'running';
+  for (const button of controls) if (button.dataset.action === 'cancelStandby') button.disabled = !standbyRunning || !running;
+  const labels = {reference:'Reference menu frame recorded',selection:'Battery selection changed',dark:'Exact black framebuffer observed',idle:'Four inactive replies remained black',wake:'First wake key restored a different lit frame',resume:'Exact authenticated return; wake key consumed'};
+  const failures = {bridge:'bridge unavailable or protocol failure',reference:'reference frame invalid',selection:'battery selection not confirmed',dark:'black framebuffer not observed',idle:'black framebuffer changed during idle replies',wake:'wake frame not confirmed',resume:'authenticated return did not match'};
+  const valid = s && ['running','passed','failed','cancelled'].includes(s.status);
+  text('standby-status', valid ? s.status+' | '+s.acknowledged+' / '+s.total+' requests acknowledged'+(failures[s.failure]?' - '+failures[s.failure]:'') : 'No standby test yet. Stop other simulator modes before starting.');
+  const observations = valid && Array.isArray(s.observations) ? s.observations.slice(0,6) : [];
+  text('standby-timeline',observations.length ? observations.map(entry=>'ACK '+entry.ack+' | '+(labels[entry.id] || 'Unknown observation')).join('\\n') : 'No observations yet.');
+}
 function energyFields(e) {
   const number = (value, unit='') => value == null ? 'N/D' : value + unit;
   text('energy-brightness', number(e?.brightness,'%'));
@@ -413,7 +424,7 @@ window.addEventListener('message', ({data}) => {
     showDraft();
   }
   if (data?.type === 'performance') showPerformance(data);
-  if (data?.type === 'diagnostics') showEnergy(data.snapshot,data.timeline);
+  if (data?.type === 'diagnostics') { showStandby(data.standby); showEnergy(data.snapshot,data.timeline); }
   if (data?.type === 'diagnostics') showStorage(data.snapshot);
   if (data?.type === 'diagnostics') showHardware(data.snapshot);
   if (data?.type === 'diagnostics') showCapabilities(data.snapshot);

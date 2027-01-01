@@ -44,6 +44,8 @@ it('validates message shapes and only accepts enumerated input', () => {
     'startRecoveryCorrupt',
     'startRecoveryStable',
     'startCapabilities',
+    'startStandby',
+    'cancelStandby',
     'visualBaseline',
     'visualCurrent',
     'visualClear',
