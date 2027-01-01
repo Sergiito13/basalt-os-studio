@@ -1,7 +1,7 @@
-import { fixedPathStatus } from '../build/buildPlan';
 import type { HistoryEntry } from '../build/firmwareHistory';
 import type { FirmwareProfile } from '../core/buildTypes';
 import { planSimulator } from '../simulator/desktopSimulator';
+import { fixedPathStatus } from '../workspace/fixedPaths';
 import { type Artifact, readArtifact } from './artifact';
 import { inspectTools, type ToolCheck } from './toolInventory';
 

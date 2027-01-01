@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- ESP-IDF configuration inspector: compare twelve reviewed options across ADV profiles, distinguish declared and observed values, flag evidenced incompatibilities. Read-only inspection; no automatic build or device operations.
+
 - Cardputer ADV pin map - documented physical connectors, chip GPIO assignments, shared buses, firmware evidence and hypothetical conflict assessment. No hardware access.
 
 - Recovery package manager - verify and export bootloader, partition table and application from authorized ADV builds, using generated flash metadata and a local versioned manifest. No device operation.

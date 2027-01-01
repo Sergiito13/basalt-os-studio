@@ -10,6 +10,7 @@ export const studioIds = {
   cancelFirmware: 'basaltStudio.firmware.cancel',
   selectFirmware: 'basaltStudio.firmware.select',
   compareFirmware: 'basaltStudio.firmware.compare',
+  espIdfInspector: 'basaltStudio.firmware.espIdfInspector',
   memoryAnalyzer: 'basaltStudio.firmware.memoryAnalyzer',
   recoveryPackage: 'basaltStudio.firmware.recoveryPackage',
   exportRecoveryPackage: 'basaltStudio.firmware.exportRecoveryPackage',

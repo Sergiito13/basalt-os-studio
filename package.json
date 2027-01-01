@@ -208,6 +208,12 @@
         "icon": "$(diff)"
       },
       {
+        "title": "ESP-IDF configuration inspector",
+        "command": "basaltStudio.firmware.espIdfInspector",
+        "category": "BasaltOS Studio",
+        "icon": "$(settings-gear)"
+      },
+      {
         "title": "Memory and partitions",
         "command": "basaltStudio.firmware.memoryAnalyzer",
         "category": "BasaltOS Studio",

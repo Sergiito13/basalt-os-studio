@@ -197,6 +197,11 @@ export function buildTreeItems(
       studioIds.selectFirmware,
     ),
     item('Compare saved firmware', 'diff', studioIds.compareFirmware),
+    item(
+      'ESP-IDF configuration inspector',
+      'settings-gear',
+      studioIds.espIdfInspector,
+    ),
     item('Memory and partitions', 'dashboard', studioIds.memoryAnalyzer),
     item('Recovery packages', 'archive', studioIds.recoveryPackage),
     item(

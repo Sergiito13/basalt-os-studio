@@ -64,6 +64,7 @@ it('groups projects and exposes only actual simulator commands', async () => {
     studioIds.cancelFirmware,
     studioIds.selectFirmware,
     studioIds.compareFirmware,
+    studioIds.espIdfInspector,
     studioIds.memoryAnalyzer,
     studioIds.recoveryPackage,
     studioIds.exportRecoveryPackage,

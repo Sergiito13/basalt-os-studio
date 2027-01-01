@@ -115,6 +115,10 @@ it('shows actual partition budget from a completed firmware task fixture', async
     join(result, 'metrics.txt'),
     'Factory app: 985904 / 1048576 bytes, free 62672 bytes (5.98%); minimum 32768 bytes',
   );
+  await writeFile(
+    join(result, 'config-evidence.txt'),
+    'CONFIG_BASALT_SD_SMOKE=n\nCONFIG_BASALT_BATTERY_MV=y\nCONFIG_PRIVATE="ignored"',
+  );
   if (!execution) throw new Error('Expected task');
   vi.mocked(vscode.tasks.onDidEndTaskProcess).mock.calls.at(-1)?.[0]({
     execution,
@@ -135,7 +139,11 @@ it('shows actual partition budget from a completed firmware task fixture', async
   );
   const project = vscode.Uri.file(root).toString();
   expect(history.list(project, 'diagnostics')).toMatchObject([
-    { status: 'passed', firmware: { remaining: 62672 } },
+    {
+      status: 'passed',
+      firmware: { remaining: 62672 },
+      config: { CONFIG_BASALT_SD_SMOKE: 'n', CONFIG_BASALT_BATTERY_MV: 'y' },
+    },
   ]);
   vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
   await center.clearHistory();

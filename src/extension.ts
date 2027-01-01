@@ -10,6 +10,7 @@ import { SerialMonitor } from './serial/serialMonitor';
 import { registerSimulatorCommands } from './simulator/simulatorCommands';
 import { openAdvPinMap } from './views/advPinMapPanel';
 import { DiagnosticReportPanel } from './views/diagnosticReportPanel';
+import { openEspIdfInspector } from './views/espIdfInspector';
 import { FirmwareManager } from './views/firmwareManager';
 import { openMemoryAnalyzer } from './views/memoryAnalyzer';
 import { PhysicalLab } from './views/physicalLab';
@@ -100,6 +101,9 @@ export function activate(
     ),
     vscode.commands.registerCommand(studioIds.exportRecoveryPackage, () =>
       openRecovery(archive, true),
+    ),
+    vscode.commands.registerCommand(studioIds.espIdfInspector, () =>
+      openEspIdfInspector(history),
     ),
     vscode.commands.registerCommand(studioIds.memoryAnalyzer, () =>
       openMemoryAnalyzer(history, center.records()),

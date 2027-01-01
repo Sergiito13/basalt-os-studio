@@ -44,6 +44,7 @@ export type TestMetrics = {
   skipped: number;
   disabled: number;
 };
+export type ConfigValues = Readonly<Partial<Record<string, string>>>;
 export type BuildRecord = {
   project: string;
   name: string;
@@ -56,6 +57,7 @@ export type BuildRecord = {
   diram?: DiramMetrics;
   memory?: MemoryRegion[];
   tests?: TestMetrics;
+  config?: ConfigValues;
 };
 export type BuildStatus =
   'running' | 'passed' | 'failed' | 'cancelled' | 'unavailable';
