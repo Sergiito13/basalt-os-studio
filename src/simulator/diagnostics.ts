@@ -93,6 +93,10 @@ export const eventNames = [
   'App cancellation requested',
   'App finished',
   'App failed',
+  'Battery saver enabled',
+  'Battery saver disabled',
+  'Settings saved',
+  'Sessions busy',
 ] as const;
 export interface DiagnosticSnapshot {
   readonly hardware?: HardwareCheckSnapshot;

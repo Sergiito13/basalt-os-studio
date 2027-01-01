@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bridge diagnostics: recognize native event codes 35–38 (battery saver, settings and busy sessions) for extended BSF3–7 frames. Preserve legacy BSF2 validation and reject unknown codes.
+
 - Standby power bank: explicit isolated BSF1 companion run verifies complete-frame dark standby, inactive replies, wake-only key and exact authenticated return. No physical energy observations are inferred.
 
 - Regression suite: group up to six preset, current draft and saved navigation routes; receive per-route acknowledgement or cancellation/failure and optionally compare the final acknowledged LCD frame against an explicit baseline. RAM-only suite; no functional or physical pass is implied.
