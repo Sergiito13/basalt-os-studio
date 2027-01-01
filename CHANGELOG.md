@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Regression suite: group up to six preset, current draft and saved navigation routes; receive per-route acknowledgement or cancellation/failure and optionally compare the final acknowledged LCD frame against an explicit baseline. RAM-only suite; no functional or physical pass is implied.
+
 - ESP-IDF configuration inspector: compare twelve reviewed options across ADV profiles, distinguish declared and observed values, flag evidenced incompatibilities. Read-only inspection; no automatic build or device operations.
 
 - Cardputer ADV pin map - documented physical connectors, chip GPIO assignments, shared buses, firmware evidence and hypothetical conflict assessment. No hardware access.

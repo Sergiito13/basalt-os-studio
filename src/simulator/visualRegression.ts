@@ -1,3 +1,5 @@
+import type { SuiteStatus } from './regressionSuite';
+
 const pixelCount = 240 * 135;
 const bytes = pixelCount * 2;
 
@@ -65,5 +67,51 @@ export class VisualRegression {
     this.project = undefined;
     this.safe = false;
     this.clearSnapshots();
+  }
+}
+
+type SuiteComparison =
+  | { status: 'notRequested' | 'pending' | 'unavailable' }
+  | { status: 'compared'; changed: number };
+
+/** Explicit visual evidence of the final acknowledged frame, never a functional PASS. */
+export class SuiteVisualComparison {
+  private evidence: SuiteComparison = { status: 'notRequested' };
+  private baseline: string | undefined;
+
+  get snapshot(): SuiteComparison {
+    return { ...this.evidence };
+  }
+
+  reset(): void {
+    this.evidence = { status: 'notRequested' };
+    this.baseline = undefined;
+  }
+
+  start(requested: boolean, visual: VisualRegression): void {
+    this.reset();
+    if (!requested) return;
+    this.baseline = visual.allowed ? visual.baseline : undefined;
+    this.evidence = { status: this.baseline ? 'pending' : 'unavailable' };
+  }
+
+  observe(
+    status: SuiteStatus | undefined,
+    visual: VisualRegression,
+    frame?: string,
+  ): boolean {
+    if (this.evidence.status !== 'pending') return false;
+    if (status === 'cancelled' || status === 'failed') {
+      this.evidence = { status: 'unavailable' };
+    } else if (status === 'completed' && frame !== undefined) {
+      this.evidence =
+        this.baseline === visual.baseline &&
+        visual.capture('current', frame) &&
+        visual.result
+          ? { status: 'compared', changed: visual.result.changed }
+          : { status: 'unavailable' };
+    } else return false;
+    this.baseline = undefined;
+    return true;
   }
 }

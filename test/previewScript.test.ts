@@ -134,6 +134,19 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     replayHorizontal = button({}),
     replayCancel = button({});
   const replayStatus = { textContent: '' };
+  const suiteVertical = button({}),
+    suiteHorizontal = button({}),
+    suiteDraft = button({}),
+    suiteSaved = button({});
+  const suiteUndo = button({}),
+    suiteClear = button({}),
+    suiteRun = button({}),
+    suiteCancel = button({});
+  const suiteQueue = { textContent: '' },
+    suiteStatus = { textContent: '' },
+    suiteResults = { textContent: '' };
+  const suiteCompare = { ...button({}), checked: false },
+    suiteVisualStatus = { textContent: '' };
   const draft = { textContent: '' };
   const addLeft = button({ replayKey: '128' }),
     addDown = button({ replayKey: '131' });
@@ -153,6 +166,19 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['replay-horizontal', replayHorizontal],
     ['replay-cancel', replayCancel],
     ['replay-status', replayStatus],
+    ['suite-add-vertical', suiteVertical],
+    ['suite-add-horizontal', suiteHorizontal],
+    ['suite-add-draft', suiteDraft],
+    ['suite-add-saved', suiteSaved],
+    ['suite-undo', suiteUndo],
+    ['suite-clear', suiteClear],
+    ['suite-run', suiteRun],
+    ['suite-cancel', suiteCancel],
+    ['suite-queue', suiteQueue],
+    ['suite-status', suiteStatus],
+    ['suite-results', suiteResults],
+    ['suite-compare', suiteCompare],
+    ['suite-visual-status', suiteVisualStatus],
     ['replay-draft', draft],
     ['replay-save', saveRoute],
     ['replay-load', loadRoute],
@@ -279,6 +305,102 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   expect(replayCancel.disabled).toBe(true);
 
   expect(replayStatus.textContent).toContain('cancelled');
+  emit({
+    type: 'diagnostics',
+    replay: { available: true, status: 'idle' },
+    suite: { available: true, status: 'idle', rows: [] },
+  });
+  expect(suiteRun.disabled).toBe(true);
+  emit({ type: 'replaySaved', steps: [128, 131], available: true });
+  trigger(suiteSaved, 'click');
+  trigger(undoRoute, 'click');
+  trigger(suiteDraft, 'click');
+  trigger(clearRoute, 'click');
+  trigger(suiteVertical, 'click');
+  expect(suiteQueue.textContent).toContain('3 / 6');
+  trigger(suiteRun, 'click');
+  expect(messages).toHaveBeenLastCalledWith({
+    type: 'runSuite',
+    routes: [
+      { kind: 'saved', steps: [128, 131] },
+      { kind: 'draft', steps: [128] },
+      { kind: 'vertical' },
+    ],
+  });
+  emit({
+    type: 'diagnostics',
+    replay: { available: false, status: 'idle' },
+    suite: {
+      available: false,
+      status: 'running',
+      rows: [
+        { kind: 'saved', completed: 1, total: 2, status: 'running' },
+        { kind: 'draft', completed: 0, total: 1, status: 'queued' },
+      ],
+    },
+  });
+  expect(suiteStatus.textContent).toContain('running');
+  expect(suiteResults.textContent).toContain('1/2 acknowledged');
+  expect(suiteCancel.disabled).toBe(false);
+  expect(suiteVertical.disabled).toBe(true);
+  expect(suiteRun.disabled).toBe(true);
+  expect(replayVertical.disabled).toBe(true);
+  expect(saveRoute.disabled).toBe(true);
+  trigger(suiteCancel, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'cancelSuite' });
+  emit({
+    type: 'diagnostics',
+    replay: { available: true, status: 'idle' },
+    suite: {
+      available: true,
+      status: 'failed',
+      reason: 'diagnostics',
+      rows: [
+        { kind: 'saved', completed: 1, total: 2, status: 'failed' },
+        { kind: 'draft', completed: 0, total: 1, status: 'skipped' },
+      ],
+    },
+  });
+  expect(suiteStatus.textContent).toContain('failed');
+  expect(suiteResults.textContent).toContain('skipped');
+  expect(suiteCancel.disabled).toBe(true);
+  Array.from({ length: 8 }, () => trigger(suiteHorizontal, 'click'));
+  expect(suiteQueue.textContent).toContain('6 / 6');
+  expect(suiteHorizontal.disabled).toBe(true);
+  trigger(suiteUndo, 'click');
+  expect(suiteHorizontal.disabled).toBe(false);
+  trigger(suiteClear, 'click');
+  expect(suiteRun.disabled).toBe(true);
+  expect(suiteQueue.textContent).toContain('0 / 6');
+  emit({
+    type: 'visual',
+    allowed: true,
+    baseline: Buffer.alloc(64800).toString('base64'),
+  });
+  expect(visualContext.putImageData).toHaveBeenCalledTimes(1);
+  visualContext.putImageData.mockClear();
+  expect(suiteCompare.disabled).toBe(false);
+  trigger(suiteVertical, 'click');
+  suiteCompare.checked = true;
+  trigger(suiteRun, 'click');
+  expect(messages).toHaveBeenLastCalledWith({
+    type: 'runSuite',
+    routes: [{ kind: 'vertical' }],
+    compare: true,
+  });
+  emit({
+    type: 'diagnostics',
+    replay: { available: true, status: 'idle' },
+    suite: {
+      available: true,
+      status: 'completed',
+      rows: [
+        { kind: 'vertical', completed: 6, total: 6, status: 'acknowledged' },
+      ],
+    },
+    suiteComparison: { status: 'compared', changed: 2 },
+  });
+  expect(suiteVisualStatus.textContent).toContain('2 / 32400');
   trigger(perfStart, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'startPerformance' });
   const d = { p50: 1, p95: 2, max: 3 };

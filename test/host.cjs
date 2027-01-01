@@ -310,6 +310,49 @@ async function verifyReplay(session) {
   );
 }
 
+async function verifySuite(session, visual, getFinalFrame) {
+  const {
+    SuiteVisualComparison,
+  } = require('../dist/simulator/visualRegression');
+  const compare = new SuiteVisualComparison();
+  compare.start(true, visual);
+  assert.ok(
+    session.startSuite([
+      { kind: 'draft', steps: [131, 130] },
+      { kind: 'horizontal' },
+    ]),
+  );
+  assert.ok(!session.startReplay('vertical'));
+  const deadline = Date.now() + 6000;
+  while (session.suiteSnapshot.status === 'running' && Date.now() < deadline)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(session.suiteSnapshot.status, 'completed');
+  assert.deepEqual(
+    session.suiteSnapshot.rows.map((row) => [
+      row.status,
+      row.completed,
+      row.total,
+    ]),
+    [
+      ['acknowledged', 2, 2],
+      ['acknowledged', 6, 6],
+    ],
+  );
+  const final = getFinalFrame();
+  assert.ok(final);
+  assert.ok(compare.observe('completed', visual, final));
+  assert.equal(compare.snapshot.status, 'compared');
+  console.log(
+    'Genuine suite: 2+6 ACK, final native RGB565 comparison:',
+    JSON.stringify(compare.snapshot),
+  );
+  assert.ok(session.startSuite([{ kind: 'vertical' }, { kind: 'horizontal' }]));
+  session.cancelSuite();
+  assert.equal(session.suiteSnapshot.status, 'cancelled');
+  assert.equal(session.suiteSnapshot.rows[1].status, 'skipped');
+  console.log('Genuine suite cancellation and skipped route verified.');
+}
+
 async function verifyBridgeRoot(bridgeRoot) {
   if (!bridgeRoot) return;
   const { planSimulator } = require('../dist/simulator/desktopSimulator.js');
@@ -322,11 +365,14 @@ async function verifyBridgeRoot(bridgeRoot) {
   assert.equal(plan.kind, 'ready');
   let frames = [];
   let latest;
+  let finalSuiteFrame;
   const session = new BridgeSession(
     () => {},
     (frame, diagnostics) => {
       frames.push(frame);
       latest = diagnostics;
+      if (session.suiteSnapshot.status === 'completed' && !finalSuiteFrame)
+        finalSuiteFrame = frame;
     },
   );
   async function waitFrame(count) {
@@ -362,6 +408,7 @@ async function verifyBridgeRoot(bridgeRoot) {
         ' changed pixels.',
     );
     await verifyReplay(session);
+    await verifySuite(session, visual, () => finalSuiteFrame);
     await session.stop();
     assert.equal(session.active, false);
     frames = [];

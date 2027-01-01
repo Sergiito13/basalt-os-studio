@@ -293,3 +293,33 @@ it('accepts only canonical bounded custom replay messages', () => {
     ).toBeUndefined();
   }
 });
+
+it('accepts only validated bounded suite routes and explicit cancellation', () => {
+  const routes = [
+    { kind: 'vertical' },
+    { kind: 'draft', steps: [128, 131] },
+    { kind: 'saved', steps: [129] },
+  ];
+  expect(previewAction({ type: 'runSuite', routes })).toEqual({
+    type: 'runSuite',
+    routes,
+  });
+  expect(previewAction({ type: 'runSuite', routes, compare: true })).toEqual({
+    type: 'runSuite',
+    routes,
+    compare: true,
+  });
+  expect(previewAction({ type: 'cancelSuite' })).toEqual({
+    type: 'cancelSuite',
+  });
+  for (const value of [
+    { type: 'runSuite', routes: [] },
+    { type: 'runSuite', routes: [{ kind: 'draft', steps: [13] }] },
+    { type: 'runSuite', routes: [{ kind: 'horizontal', steps: [128] }] },
+    { type: 'runSuite', routes, path: 'forbidden' },
+    { type: 'runSuite', routes, compare: 'yes' },
+    { type: 'runSuite', routes, compare: false },
+    { type: 'cancelSuite', code: 13 },
+  ])
+    expect(previewAction(value)).toBeUndefined();
+});

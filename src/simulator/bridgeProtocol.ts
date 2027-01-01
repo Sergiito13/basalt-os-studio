@@ -17,6 +17,7 @@ import {
   isEnergyCommand,
 } from './energy';
 import { decodePerformance, performanceBytes } from './performance';
+import { type SuiteRoute, suiteRoutes } from './regressionSuite';
 import {
   decodeStorage,
   isStorageCommand,
@@ -63,6 +64,7 @@ const controlActions = [
   'replayVertical',
   'replayHorizontal',
   'cancelReplay',
+  'cancelSuite',
   'loadReplay',
 ] as const;
 type ControlAction = (typeof controlActions)[number];
@@ -74,7 +76,8 @@ export type PreviewAction =
   | { type: 'energy'; code: EnergyCommand }
   | { type: 'storage'; code: StorageCommand }
   | { type: 'appearance'; appearance: Appearance }
-  | { type: 'runReplay' | 'saveReplay'; steps: ReplayDirection[] };
+  | { type: 'runReplay' | 'saveReplay'; steps: ReplayDirection[] }
+  | { type: 'runSuite'; routes: SuiteRoute[]; compare?: true };
 
 export function isKey(code: unknown): code is number {
   return (
@@ -136,15 +139,38 @@ function sequenceAction(
   return steps ? { type, steps } : undefined;
 }
 
+function suiteAction(value: object): PreviewAction | undefined {
+  if (!('routes' in value) || !Object.hasOwn(value, 'routes')) return undefined;
+  const routes = suiteRoutes(value.routes);
+  if (!routes) return undefined;
+  const count = Object.keys(value).length;
+  if (count === 2 && !('compare' in value)) return { type: 'runSuite', routes };
+  if (
+    count === 3 &&
+    'compare' in value &&
+    Object.hasOwn(value, 'compare') &&
+    value.compare === true
+  )
+    return { type: 'runSuite', routes, compare: true };
+  return undefined;
+}
+
 export function previewAction(value: unknown): PreviewAction | undefined {
   if (!value || typeof value !== 'object' || !('type' in value))
     return undefined;
   if (control(value.type))
     return Object.keys(value).length === 1 ? { type: value.type } : undefined;
-  if (value.type === 'appearance') return appearanceAction(value);
-  if (value.type === 'runReplay' || value.type === 'saveReplay')
-    return sequenceAction(value, value.type);
-  return codedType(value.type) ? codedAction(value, value.type) : undefined;
+  return codedType(value.type)
+    ? codedAction(value, value.type)
+    : extraAction(value, value.type);
+}
+
+function extraAction(value: object, type: unknown): PreviewAction | undefined {
+  if (type === 'appearance') return appearanceAction(value);
+  if (type === 'runSuite') return suiteAction(value);
+  if (type === 'runReplay' || type === 'saveReplay')
+    return sequenceAction(value, type);
+  return undefined;
 }
 /** Fixed-size, backwards-compatible accumulator. Multiple/oversized frames are protocol failures. */
 export class FrameReader {
