@@ -14,7 +14,7 @@ BSST-007: the Firmware section configures/builds the three offline Cardputer ADV
 
 The Studio sidebar is a control center, not a second file explorer. Firmware and physical device operations remain unavailable; the native simulator remains separately available.
 
-The [visual regression laboratory](docs/visual-regression-lab.md) compares explicitly captured native LCD snapshots in the embedded simulator.
+The [visual regression laboratory](docs/visual-regression-lab.md) compares explicitly captured native LCD snapshots in the embedded simulator. The [regression suite](docs/regression-suite.md) groups navigation routes, executes them in order and optionally compares the exact last acknowledged frame.
 
 The [local diagnostic report](docs/diagnostic-report.md) collects selected archive, build, live simulation and manual checklist evidence without performing device operations.
 

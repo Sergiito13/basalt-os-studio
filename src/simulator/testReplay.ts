@@ -3,6 +3,9 @@ const sequences = {
   horizontal: [129, 128, 129, 128, 129, 128],
 } as const;
 export type ReplayPreset = keyof typeof sequences;
+export function replayPresetSteps(preset: ReplayPreset): readonly number[] {
+  return sequences[preset];
+}
 type ReplayStatus = 'idle' | 'running' | 'completed' | 'cancelled';
 
 export const replayLimit = 24;
@@ -89,7 +92,7 @@ export class TestReplay {
     return this.status === 'running';
   }
   start(preset: ReplayPreset): boolean {
-    return this.startCustom(sequences[preset]);
+    return this.startCustom(replayPresetSteps(preset));
   }
   startCustom(value: unknown): boolean {
     const steps = replaySteps(value);

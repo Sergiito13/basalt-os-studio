@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import {
   compareFrames,
   isFrame,
+  SuiteVisualComparison,
   VisualRegression,
 } from '../src/simulator/visualRegression';
 
@@ -64,4 +65,40 @@ it('retains only explicit snapshots across runs; blocks captures after text inpu
   expect(lab.allowed).toBe(true);
   lab.clear();
   expect(lab.allowed).toBe(false);
+});
+
+it('compares only the explicitly requested exact final acknowledged frame against unchanged baseline', () => {
+  const visual = new VisualRegression();
+  visual.start('fixture');
+  const compare = new SuiteVisualComparison();
+  compare.start(true, visual);
+  expect(compare.snapshot).toEqual({ status: 'unavailable' });
+  visual.capture('baseline', black);
+  compare.start(false, visual);
+  expect(compare.snapshot).toEqual({ status: 'notRequested' });
+  const data = Buffer.alloc(64800);
+  data[0] = 1;
+  const changed = data.toString('base64');
+  compare.start(true, visual);
+  expect(compare.snapshot).toEqual({ status: 'pending' });
+  expect(compare.observe('running', visual, changed)).toBe(false);
+  expect(visual.current).toBeUndefined();
+  expect(compare.observe('completed', visual)).toBe(false);
+  expect(compare.observe('completed', visual, changed)).toBe(true);
+  expect(compare.snapshot).toEqual({ status: 'compared', changed: 1 });
+  expect(compare.observe('completed', visual, black)).toBe(false);
+  expect(visual.current).toBe(changed);
+  compare.start(true, visual);
+  expect(compare.observe('cancelled', visual, black)).toBe(true);
+  expect(compare.snapshot).toEqual({ status: 'unavailable' });
+  compare.start(true, visual);
+  visual.capture('baseline', changed);
+  expect(compare.observe('completed', visual, black)).toBe(true);
+  expect(compare.snapshot).toEqual({ status: 'unavailable' });
+  compare.start(true, visual);
+  visual.input(65);
+  expect(compare.observe('completed', visual, black)).toBe(true);
+  expect(compare.snapshot).toEqual({ status: 'unavailable' });
+  compare.reset();
+  expect(compare.snapshot).toEqual({ status: 'notRequested' });
 });

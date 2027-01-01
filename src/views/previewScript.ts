@@ -5,8 +5,9 @@ import {
   eventNames,
 } from '../simulator/diagnostics';
 import { energyStates } from '../simulator/energy';
+import { suiteLimit } from '../simulator/regressionSuite';
 import { storageResults, storageStates } from '../simulator/storage';
-import { replayLimit } from '../simulator/testReplay';
+import { replayLimit, replayPresetSteps } from '../simulator/testReplay';
 
 export const previewScript = `// The webview is entirely local. No DOM HTML sinks or external resources.
 const api = acquireVsCodeApi();
@@ -267,6 +268,8 @@ function visualSnapshot(id, frame) {
   else view.getContext('2d')?.clearRect(0,0,240,135);
 }
 function showVisual(data) {
+  suiteCompareAvailable=!!data.baseline && data.allowed===true;
+  showSuiteBuilder();
   visualSnapshot('visual-baseline',data.baseline);
   visualSnapshot('visual-current',data.current);
   visualSnapshot('visual-diff',data.result?.diff);
@@ -290,10 +293,10 @@ const draftLoad = document.getElementById('replay-load');
 const draftRun = document.getElementById('replay-run');
 const directionLabels = {128:'Left',129:'Right',130:'Up',131:'Down'};
 const maxDraftSteps = ${replayLimit};
-let draftSteps = [], draftStored = false, draftStorage = false, draftSaving = false;
-let replayReady = false, replayActive = false;
+let draftSteps = [], storedSteps = [], draftStored = false, draftStorage = false, draftSaving = false;
+let replayReady = false, replayActive = false, suiteActive = false, suiteReady = false, suiteSubmitting = false;
 function showDraft() {
-  const locked = replayActive || draftSaving;
+  const locked = replayActive || suiteActive || suiteSubmitting || draftSaving;
   const empty = draftSteps.length === 0;
   for (const button of draftKeys) button.disabled = locked || draftSteps.length >= maxDraftSteps;
   if (draftUndo) draftUndo.disabled = locked || empty;
@@ -302,6 +305,7 @@ function showDraft() {
   if (draftLoad) draftLoad.disabled = locked || !draftStored;
   if (draftRun) draftRun.disabled = locked || empty || !replayReady;
   text('replay-draft', draftSteps.length+' / '+maxDraftSteps+' steps\\n'+draftSteps.map((step,i)=>(i+1)+'. '+directionLabels[step]).join('  '));
+  showSuiteBuilder();
 }
 for (const button of draftKeys) button.addEventListener('click',()=>{
   const key = Number(button.dataset.replayKey);
@@ -323,6 +327,7 @@ draftRun?.addEventListener('click',()=>{
 });
 function showSaved(data) {
   draftSteps = Array.isArray(data.steps) ? data.steps.slice() : [];
+  storedSteps = draftSteps.slice();
   draftStored = draftSteps.length > 0;
   draftStorage = data.available === true;
   draftSaving = false;
@@ -334,15 +339,73 @@ function showReplay(replay) {
   replayActive = active;
   replayReady = replay?.available === true;
   showDraft();
-  if (replayVertical) replayVertical.disabled = !replay?.available || active;
-  if (replayHorizontal) replayHorizontal.disabled = !replay?.available || active;
+  if (replayVertical) replayVertical.disabled = !replay?.available || active || suiteActive || suiteSubmitting;
+  if (replayHorizontal) replayHorizontal.disabled = !replay?.available || active || suiteActive || suiteSubmitting;
   if (replayCancel) replayCancel.disabled = !active;
   text('replay-status', replay?.total ? replay.status+' - '+replay.completed+'/'+replay.total+' acknowledged' :
     replay?.available ? 'Ready - open the launcher and choose a sequence.' : 'Start the normal RAM-only demo.');
 }
+const maxSuiteRoutes = ${suiteLimit};
+const suiteLabels = {vertical:'Down / up',horizontal:'Right / left',draft:'Current draft',saved:'Saved route'};
+const presetLengths = ${JSON.stringify({ vertical: replayPresetSteps('vertical').length, horizontal: replayPresetSteps('horizontal').length })};
+const suiteAdds = Object.keys(suiteLabels).map(kind=>({kind,button:document.getElementById('suite-add-'+kind)}));
+const suiteUndo = document.getElementById('suite-undo');
+const suiteClear = document.getElementById('suite-clear');
+const suiteRun = document.getElementById('suite-run');
+const suiteCancel = document.getElementById('suite-cancel');
+const suiteCompare = document.getElementById('suite-compare');
+let suiteCompareAvailable=false;
+let suiteQueue = [];
+function sourceSteps(kind) {
+  return kind === 'draft' ? draftSteps : kind === 'saved' ? storedSteps : undefined;
+}
+function showSuiteBuilder() {
+  const locked = replayActive || suiteActive || suiteSubmitting || draftSaving;
+  const empty = suiteQueue.length === 0;
+  for (const {kind,button} of suiteAdds) {
+    const source=sourceSteps(kind);
+    if (button) button.disabled=locked || suiteQueue.length>=maxSuiteRoutes || (source!==undefined && source.length===0);
+  }
+  if (suiteUndo) suiteUndo.disabled=locked || empty;
+  if (suiteClear) suiteClear.disabled=locked || empty;
+  if (suiteRun) suiteRun.disabled=locked || empty || !suiteReady;
+  if (suiteCancel) suiteCancel.disabled=!suiteActive;
+  if (suiteCompare) {
+    suiteCompare.disabled=locked || !suiteCompareAvailable;
+    if (!locked && !suiteCompareAvailable) suiteCompare.checked=false;
+  }
+  text('suite-queue',suiteQueue.length+' / '+maxSuiteRoutes+' sequences\\n'+suiteQueue.map((route,i)=>(i+1)+'. '+suiteLabels[route.kind]+' - '+(route.steps?.length ?? presetLengths[route.kind])+' steps').join('\\n'));
+}
+for (const {kind,button} of suiteAdds) button?.addEventListener('click',()=>{
+  if (button.disabled) return;
+  const steps=sourceSteps(kind);
+  suiteQueue.push(steps ? {kind,steps:steps.slice()} : {kind});
+  showSuiteBuilder();
+});
+suiteUndo?.addEventListener('click',()=>{if (!suiteUndo.disabled) {suiteQueue.pop();showSuiteBuilder();}});
+suiteClear?.addEventListener('click',()=>{if (!suiteClear.disabled) {suiteQueue=[];showSuiteBuilder();}});
+suiteRun?.addEventListener('click',()=>{
+  if (suiteRun.disabled) return;
+  const compare=suiteCompare?.checked && !suiteCompare.disabled;
+  suiteSubmitting=true;
+  showReplay({available:false,status:'idle'});
+  api.postMessage({type:'runSuite',routes:suiteQueue.map(route=>route.steps ? {...route,steps:route.steps.slice()} : {...route}),...(compare?{compare:true}:{})});
+});
+suiteCancel?.addEventListener('click',()=>{if (!suiteCancel.disabled) api.postMessage({type:'cancelSuite'});});
+function showSuite(suite, comparison) {
+  suiteSubmitting=false;
+  suiteActive=suite?.status==='running';
+  suiteReady=suite?.available===true;
+  const rows=Array.isArray(suite?.rows) ? suite.rows.slice(0,maxSuiteRoutes) : [];
+  const labels={diagnostics:' - diagnostics fault or degraded state',bridge:' - bridge ended or protocol failed'};
+  text('suite-status',rows.length ? suite.status+' | '+rows.filter(row=>row.status==='acknowledged').length+'/'+rows.length+' sequences acknowledged'+(labels[suite.reason] || '') :
+    suiteReady ? 'Ready - open the intended screen and run the suite.' : 'Start the normal RAM-only demo.');
+  text('suite-results',rows.length ? rows.map((row,i)=>(i+1)+'. '+suiteLabels[row.kind]+' | '+row.status+' | '+row.completed+'/'+row.total+' acknowledged').join('\\n') : 'No execution yet.');
+  text('suite-visual-status',comparison?.status==='compared' ? 'Visual at suite completion: '+comparison.changed+' / 32400 changed pixels. The visual lab may show newer captures.' : comparison?.status==='pending' ? 'Visual: waiting for the final acknowledged frame.' : comparison?.status==='unavailable' ? 'Visual: comparison unavailable (no usable final frame or baseline).' : 'Visual comparison not requested.');
+}
 window.addEventListener('message', ({data}) => {
   if (data?.type === 'visual') showVisual(data);
-  if (data?.type === 'diagnostics') showReplay(data.replay);
+  if (data?.type === 'diagnostics') { showSuite(data.suite,data.suiteComparison); showReplay(data.replay); }
   if (data?.type === 'replaySaved') showSaved(data);
   if (data?.type === 'replaySaveFailed') {
     draftSaving = false;
@@ -361,4 +424,5 @@ window.addEventListener('message', ({data}) => {
 });
 appearance(selector.value);
 state('stopped');
+showDraft();
 api.postMessage({type:'ready'});`;

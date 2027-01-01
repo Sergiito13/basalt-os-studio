@@ -1,0 +1,13 @@
+# Regression suite
+
+In the embedded simulator, open **Regression suite (RAM-only simulator)** below the existing Test replay laboratory. Add fixed down/up or right/left presets, snapshots of the current draft from the sequence editor, or snapshots of the single explicitly saved local route. A later change to the editor or saved route does not change an already queued copy. Remove the last entry or clear the suite to edit the order. The queue is volatile, bounded to six entries of 1–24 direction keys each (at most 144 keys); only the existing single saved-route slot can persist.
+
+Start the normal isolated demo, navigate manually to the intended starting screen, then choose Run suite. Each sequence begins on the previous sequence’s end screen; the suite does not unlock, reset, navigate to the launcher, type text, send confirmation or invoke commands. The native bridge has at most one outstanding request. A route advances only after a decoded response without diagnostic faults/degradation; no normal tick or stale response counts as an unsent step.
+
+Results report the actual acknowledged key count for each row and its state: queued, running, acknowledged, cancelled, failed or skipped. Completed means that every expected bridge response was observed; it is **not** an assertion that the underlying application changed screens, works correctly or passed physical testing. Manual simulator input, hiding the panel, Cancel suite, stop, restart and disposal cancel the remaining work. An unexpected bridge exit, protocol failure, or degraded/faulted response fails the current row; any remaining rows are skipped. A new demo resets results. A single replay and a suite cannot run concurrently.
+
+## Optional end-screen comparison
+
+To compare visuals, first capture the expected matching end-screen as baseline in the existing Visual regression laboratory. Opt into the suite’s **Compare the final acknowledged frame with the visual baseline** checkbox before running. On completion, the exact final ACK frame is compared through the existing RGB565 lab, showing the number of differing pixels out of 32,400; the same captured frame and diff appear in that lab. The comparison is unavailable if no baseline was captured, the baseline changed, the suite failed/cancelled or text input disabled capture. Identical pixels are not proof of correct behavior. Time, clock, notifications or other live observations can change otherwise equivalent frames; compare like-for-like.
+
+No additional files, network requests, hardware access, flash actions, text/key history or credentials are recorded. The feature uses the existing workspace trust and bridge lifecycle guards. Physical Cardputer ADV validation remains independent.

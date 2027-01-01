@@ -43,6 +43,8 @@ it('renders an ADV canvas, nonce-bound script and controls without outside resou
   expect(html.match(/class="key-row"/g)).toHaveLength(4);
   expect(html.match(/class="key /g)).toHaveLength(56);
   expect(html).toContain('RAM-only demo');
+  expect(html).toContain('Regression suite');
+  expect(html).toContain('id="suite-run"');
   expect(html).toContain('Energy laboratory (SIM)');
   expect(html).toContain('Performance laboratory (BSST-018)');
   expect(html).toContain('data-action="startPerformance"');
@@ -196,6 +198,28 @@ it('requires a trusted local recognized project and fixed built bridge before ex
     await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(1));
     expect(launch.mock.calls[0]?.[0]).toContain('basalt_studio_bridge');
     expect(launch.mock.calls[0]?.[2]).toBe('diagnostics');
+    const runSuite = vi
+      .spyOn(BridgeSession.prototype, 'startSuite')
+      .mockReturnValue(true);
+    const cancelSuite = vi.spyOn(BridgeSession.prototype, 'cancelSuite');
+    panel.message({
+      type: 'runSuite',
+      routes: [{ kind: 'draft', steps: [13] }],
+    });
+    expect(runSuite).not.toHaveBeenCalled();
+    const routes = [{ kind: 'vertical' }, { kind: 'draft', steps: [128] }];
+    panel.message({ type: 'runSuite', routes });
+    expect(runSuite).toHaveBeenCalledWith(routes);
+    panel.message({ type: 'cancelSuite' });
+    expect(cancelSuite).toHaveBeenCalled();
+    expect(panel.webview.postMessage).toHaveBeenCalledWith({
+      type: 'diagnostics',
+      snapshot: undefined,
+      timeline: [],
+      replay: { status: 'idle', completed: 0, total: 0, available: false },
+      suite: { status: 'idle', rows: [], available: false },
+      suiteComparison: { status: 'notRequested' },
+    });
     panel.message({ type: 'stop' });
     await vi.waitFor(() =>
       expect(panel.webview.postMessage).toHaveBeenCalledWith({

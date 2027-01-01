@@ -158,7 +158,7 @@ export function previewHtml(
   .adv3d { max-width:860px; margin:0 auto 24px; } .adv3d-host { height:clamp(300px,48vw,480px); } .adv3d-host canvas { display:block; width:100%; height:100%; } .adv3d-host:focus-within { outline:1px solid var(--vscode-focusBorder); } .adv3d[hidden] { display:none; } main:has(#adv3d:not([hidden]) #adv3d-host[data-ready="true"]) > figure { display:none; }
   .zoom-panel[hidden] { display:none; }
   .zoom-panel { margin:0 auto 24px; padding:12px; border:1px solid var(--vscode-panel-border); border-radius:8px; }
-  #replay-draft { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border); border-radius: 4px; }
+  #replay-draft, #suite-queue, #suite-results { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border); border-radius: 4px; }
   .zoom-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; }
   .zoom-header h2 { font-size:14px; margin:0; }
   .zoom-panel canvas { display:block; margin:0 auto; max-width:100%; height:auto; aspect-ratio:240 / 135; image-rendering:pixelated; background:#000; outline-offset:2px; }
@@ -357,6 +357,28 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 </div>
 <p id="replay-storage-status" role="status">No route saved.</p>
 <p>Completion counts acknowledged simulator responses, not a screen assertion or physical hardware validation. No confirmation, deletion or printable keys are sent by the editor.</p>
+</details>
+<details class="zoom-panel" id="regression-suite">
+<summary>Regression suite (RAM-only simulator)</summary>
+<p>Build a batch from the presets, the current sequence editor draft and the explicitly saved route. Each addition copies its steps. Up to 6 sequences, 24 direction keys each; the batch is not saved.</p>
+<div aria-label="Add route to regression suite">
+<button type="button" id="suite-add-vertical">Add down / up</button>
+<button type="button" id="suite-add-horizontal">Add right / left</button>
+<button type="button" id="suite-add-draft" disabled>Add current draft</button>
+<button type="button" id="suite-add-saved" disabled>Add saved route</button>
+</div>
+<pre id="suite-queue" aria-label="Regression suite queue">0 / 6 sequences</pre>
+<div aria-label="Edit and run regression suite">
+<button type="button" id="suite-undo" disabled>Remove last</button>
+<button type="button" id="suite-clear" disabled>Clear suite</button>
+<button type="button" id="suite-run" disabled>Run suite</button>
+<button type="button" id="suite-cancel" disabled>Cancel suite</button>
+<label><input type="checkbox" id="suite-compare" disabled> Compare the final acknowledged frame with the visual baseline</label>
+</div>
+<p id="suite-status" role="status">Start the normal RAM-only demo.</p>
+<pre id="suite-results" aria-label="Per-sequence acknowledgement results">No execution yet.</pre>
+<p id="suite-visual-status" role="status">Visual comparison not requested.</p>
+<p>Run from the intended screen. Each sequence continues from the previous screen without resetting. Completion means accepted bridge responses, not a feature or physical hardware pass. Manual input, hiding the panel or stopping cancels the rest; faults or a bridge error fail the active sequence and skip the rest. Set the expected end-screen baseline in the Visual regression laboratory before opting into comparison. The exact final ACK is compared only if the baseline is unchanged and capture remains available; identical pixels are not proof of correct behavior.</p>
 </details>
 <details class="zoom-panel" id="performance-lab">
 <summary>Performance laboratory (BSST-018)</summary>

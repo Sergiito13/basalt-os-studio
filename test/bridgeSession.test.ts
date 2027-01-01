@@ -458,3 +458,94 @@ it('does not offer replay to legacy bridges or other lab modes', async () => {
     await session.stop();
   }
 });
+
+it('runs an isolated ordered suite through the real child protocol and stops on a degraded response', async () => {
+  const script = [
+    'let sent=0;const send=(code)=>{const trailer=Buffer.alloc(168);if(code===130&&++sent===2)trailer[2]=1;process.stdout.write(Buffer.concat([Buffer.from([66,83,70,50,240,0,135,0]),Buffer.alloc(64800,code),trailer]));};',
+    "send(0);process.stdin.on('data',d=>{for(const b of d)setTimeout(()=>send(b),25)});",
+  ].join('');
+  const frames = vi.fn();
+  const session = new BridgeSession(vi.fn(), frames, launch(script));
+  try {
+    expect(session.startSuite([{ kind: 'vertical' }])).toBe(false);
+    session.start('unused', 'unused');
+    await vi.waitFor(() => expect(session.suiteSnapshot.available).toBe(true));
+    expect(
+      session.startSuite([
+        { kind: 'draft', steps: [131, 130] },
+        { kind: 'saved', steps: [128] },
+        { kind: 'vertical' },
+      ]),
+    ).toBe(true);
+    expect(session.startReplay('horizontal')).toBe(false);
+    expect(session.startSuite([{ kind: 'horizontal' }])).toBe(false);
+    await vi.waitFor(
+      () => expect(session.suiteSnapshot.status).toBe('failed'),
+      { timeout: 5000 },
+    );
+    expect(session.suiteSnapshot).toMatchObject({
+      reason: 'diagnostics',
+      rows: [
+        { status: 'acknowledged', completed: 2 },
+        { status: 'acknowledged', completed: 1 },
+        { status: 'failed', completed: 1 },
+      ],
+    });
+    const codes = frames.mock.calls
+      .map(([frame]) => Buffer.from(String(frame), 'base64')[0])
+      .filter((code) => code !== 0 && code !== 1);
+    expect(codes).toEqual([131, 130, 128, 131, 130]);
+    expect(session.startSuite([{ kind: 'vertical' }])).toBe(false);
+  } finally {
+    await session.stop();
+  }
+});
+
+it('cancels a suite on manual input, hide and stop, and fails unexpected exit', async () => {
+  const script = [
+    'const send=(code)=>process.stdout.write(Buffer.concat([Buffer.from([66,83,70,50,240,0,135,0]),Buffer.alloc(64800,code),Buffer.alloc(168)]));',
+    "send(0);process.stdin.on('data',d=>{for(const b of d){if(b===128)process.exit(0);setTimeout(()=>send(b),25)}});",
+  ].join('');
+  const session = new BridgeSession(vi.fn(), vi.fn(), launch(script));
+  const routes = [{ kind: 'vertical' }, { kind: 'horizontal' }];
+  try {
+    session.start('unused', 'unused');
+    await vi.waitFor(() => expect(session.suiteSnapshot.available).toBe(true));
+    expect(session.startSuite(routes)).toBe(true);
+    await vi.waitFor(() =>
+      expect(session.suiteSnapshot.rows[0]?.completed).toBe(1),
+    );
+    session.key(27);
+    expect(session.suiteSnapshot).toMatchObject({
+      status: 'cancelled',
+      rows: [{ status: 'cancelled', completed: 1 }, { status: 'skipped' }],
+    });
+    await vi.waitFor(() => expect(session.suiteSnapshot.available).toBe(true));
+    expect(session.startSuite(routes)).toBe(true);
+    session.setVisible(false);
+    expect(session.suiteSnapshot.status).toBe('cancelled');
+    expect(session.startSuite(routes)).toBe(false);
+    session.setVisible(true);
+    await vi.waitFor(() => expect(session.suiteSnapshot.available).toBe(true));
+    expect(session.startSuite(routes)).toBe(true);
+    await session.stop();
+    expect(session.suiteSnapshot.status).toBe('cancelled');
+    session.start('unused', 'unused');
+    await vi.waitFor(() => expect(session.suiteSnapshot.available).toBe(true));
+    expect(session.suiteSnapshot.status).toBe('idle');
+    expect(
+      session.startSuite([
+        { kind: 'draft', steps: [128] },
+        { kind: 'vertical' },
+      ]),
+    ).toBe(true);
+    await vi.waitFor(() => expect(session.state).toBe('stopped'));
+    expect(session.suiteSnapshot).toMatchObject({
+      status: 'failed',
+      reason: 'bridge',
+      rows: [{ status: 'failed', completed: 0 }, { status: 'skipped' }],
+    });
+  } finally {
+    await session.stop();
+  }
+});

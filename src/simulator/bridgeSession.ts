@@ -9,6 +9,7 @@ import {
 } from './diagnostics';
 import { type EnergyCommand, isEnergyCommand } from './energy';
 import { type PerformanceResult, PerformanceRun } from './performance';
+import { RegressionSuite } from './regressionSuite';
 import { isStorageCommand, type StorageCommand } from './storage';
 import { type ReplayPreset, TestReplay } from './testReplay';
 
@@ -69,6 +70,7 @@ export class BridgeSession {
   private requestStarted: number | undefined;
   private mode: BridgeMode = 'diagnostics';
   private replay = new TestReplay();
+  private suite = new RegressionSuite();
 
   constructor(
     private readonly status: (status: BridgeStatus) => void,
@@ -88,7 +90,7 @@ export class BridgeSession {
   }
   setVisible(visible: boolean): void {
     this.visible = visible;
-    if (!visible) this.cancelReplay();
+    if (!visible) this.cancelNavigation();
     if (!visible && this.mode === 'performance' && !this.benchmark.done) {
       this.benchmark.cancel();
       this.results();
@@ -104,6 +106,7 @@ export class BridgeSession {
     if (this.child) return;
     this.reader = new FrameReader();
     this.replay = new TestReplay();
+    this.suite = new RegressionSuite();
     this.mode = mode;
     this.benchmark = new PerformanceRun();
     this.requestStarted = undefined;
@@ -118,6 +121,7 @@ export class BridgeSession {
     this.change('starting');
     this.closed = new Promise((resolve) => {
       child.once('close', (code) => {
+        if (this.current !== 'stopping') this.suite.fail('bridge');
         this.clear();
         this.child = undefined;
         if (this.current !== 'error')
@@ -145,7 +149,26 @@ export class BridgeSession {
   }
 
   get replaySnapshot() {
-    return { ...this.replay.snapshot, available: this.replayAvailable() };
+    return {
+      ...this.replay.snapshot,
+      available: this.replayAvailable() && !this.suite.active,
+    };
+  }
+  get suiteSnapshot() {
+    return {
+      ...this.suite.snapshot,
+      available:
+        this.replayAvailable() &&
+        !this.replay.active &&
+        !this.suite.active &&
+        !this.queue.length,
+    };
+  }
+  startSuite(routes: unknown): boolean {
+    return this.suiteSnapshot.available && this.suite.start(routes);
+  }
+  cancelSuite(): void {
+    this.suite.cancel();
   }
   private replayAvailable(): boolean {
     const snapshot = this.reader.diagnostics;
@@ -161,12 +184,14 @@ export class BridgeSession {
   }
   startReplay(preset: ReplayPreset): boolean {
     return (
-      this.replayAvailable() && !this.queue.length && this.replay.start(preset)
+      this.replaySnapshot.available &&
+      !this.queue.length &&
+      this.replay.start(preset)
     );
   }
   startCustomReplay(steps: unknown): boolean {
     return (
-      this.replayAvailable() &&
+      this.replaySnapshot.available &&
       !this.queue.length &&
       this.replay.startCustom(steps)
     );
@@ -174,19 +199,30 @@ export class BridgeSession {
   cancelReplay(): void {
     this.replay.cancel();
   }
+  private cancelNavigation(): void {
+    this.cancelReplay();
+    this.cancelSuite();
+  }
+  private validateNavigation(): void {
+    if (!this.replayAvailable()) {
+      this.cancelReplay();
+      this.suite.fail('diagnostics');
+    }
+  }
   private observeReplay(): void {
-    if (!this.replayAvailable()) this.cancelReplay();
+    this.validateNavigation();
     this.replay.acknowledge();
+    this.suite.acknowledge();
   }
   private poll(): void {
-    if (!this.replayAvailable()) this.cancelReplay();
-    const key = this.replay.next();
+    this.validateNavigation();
+    const key = this.suite.active ? this.suite.next() : this.replay.next();
     if (key !== undefined) this.request(key);
-    else if (!this.replay.active) this.request(1);
+    else if (!this.replay.active && !this.suite.active) this.request(1);
   }
 
   private enqueue(code: number): void {
-    this.cancelReplay();
+    this.cancelNavigation();
     this.queue.push(code);
     this.drain();
   }
@@ -243,7 +279,7 @@ export class BridgeSession {
   stop(): Promise<void> {
     if (!this.child) return this.closed;
     if (this.current !== 'stopping' && this.current !== 'error') {
-      this.cancelReplay();
+      this.cancelNavigation();
       this.change('stopping');
       this.clear();
       this.child.kill();
@@ -252,7 +288,7 @@ export class BridgeSession {
   }
 
   private clear(): void {
-    this.cancelReplay();
+    this.cancelNavigation();
     clearInterval(this.timer);
     clearTimeout(this.deadline);
     this.queue.length = 0;
@@ -262,6 +298,7 @@ export class BridgeSession {
   private fail(): void {
     if (!this.child || this.current === 'stopping' || this.current === 'error')
       return;
+    this.suite.fail('bridge');
     this.cancelReplay();
     this.change('error');
     this.clear();
