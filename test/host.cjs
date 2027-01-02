@@ -656,6 +656,21 @@ async function verifySerialAnalyzer() {
 async function verifyEspIdfPanel() {
   const folder = vscode.workspace.workspaceFolders?.[0];
   assert.ok(folder, 'Expected recognized disposable ESP-IDF fixture');
+  const { inspectEspIdf } = require('../dist/workspace/espIdfSources.js');
+  const {
+    espIdfInspectorHtml,
+  } = require('../dist/views/espIdfInspectorHtml.js');
+  const evidence = await inspectEspIdf(folder.uri.fsPath);
+  assert.equal(evidence.sdk?.version, '5.5.7');
+  assert.equal(evidence.defaults?.CONFIG_COMPILER_STACK_CHECK_MODE_STRONG, 'y');
+  assert.equal(evidence.defaults?.CONFIG_LWIP_DNS_MAX_HOST_IP, '1');
+  assert.equal(evidence.profiles.smoke?.CONFIG_BT_ENABLED, 'n');
+  assert.equal(evidence.profiles.interactive?.CONFIG_BT_ENABLED, 'y');
+  assert.ok(
+    espIdfInspectorHtml(evidence, {}).includes(
+      'Declared SDK: 5.5.7 (manifest)',
+    ),
+  );
   await vscode.commands.executeCommand('basaltStudio.firmware.espIdfInspector');
   const tabs = () =>
     vscode.window.tabGroups.all

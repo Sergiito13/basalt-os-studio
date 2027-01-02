@@ -100,3 +100,27 @@ it('sanitizes retained evidence and reports only comparable differences', () => 
   ).toEqual(['CONFIG_BASALT_SD_SMOKE']);
   expect(differingKeys(undefined, {})).toEqual([]);
 });
+
+it('projects the documented BLE variant and reviews SDK protection options without exposing unrelated values', () => {
+  const updated = workflow
+    .replace('diag=n', 'diag=n\nble=y')
+    .replace('smoke) smoke=y ;;', 'smoke) smoke=y; ble=n ;;')
+    .replace(
+      'CONFIG_BASALT_BATTERY_MV=$diag',
+      'CONFIG_BASALT_BATTERY_MV=$diag\nCONFIG_BT_ENABLED=$ble',
+    );
+  const overrides = profileOverrides(updated);
+  expect(overrides?.interactive?.CONFIG_BT_ENABLED).toBe('y');
+  expect(overrides?.smoke?.CONFIG_BT_ENABLED).toBe('n');
+  expect(overrides?.diagnostics?.CONFIG_BT_ENABLED).toBe('y');
+  const config = parseConfig(
+    'CONFIG_COMPILER_STACK_CHECK_MODE_STRONG=n\nCONFIG_LWIP_DNS_MAX_HOST_IP=2\nCONFIG_CONFIDENTIAL="private"',
+  );
+  expect(config).toEqual({
+    CONFIG_COMPILER_STACK_CHECK_MODE_STRONG: 'n',
+    CONFIG_LWIP_DNS_MAX_HOST_IP: '2',
+  });
+  expect(validateConfig(config ?? {})).toHaveLength(2);
+  expect(parseConfig('CONFIG_LWIP_DNS_MAX_HOST_IP=9')).toBeUndefined();
+  expect(validateConfig({})).toEqual([]);
+});

@@ -16,6 +16,9 @@ export const configKeys = [
   'CONFIG_PARTITION_TABLE_OFFSET',
   'CONFIG_FATFS_LFN_STACK',
   'CONFIG_FATFS_MAX_LFN',
+  'CONFIG_COMPILER_STACK_CHECK_MODE_STRONG',
+  'CONFIG_LWIP_DNS_MAX_HOST_IP',
+  'CONFIG_BT_ENABLED',
   'CONFIG_BASALT_SD_SMOKE',
   'CONFIG_BASALT_MOCK_NETWORK',
   'CONFIG_BASALT_BATTERY_MV',
@@ -32,7 +35,7 @@ function integerValue(value: string): string | undefined {
     ? String(number)
     : undefined;
 }
-function normalize(key: string, value: string): string | undefined {
+function normalizeStandard(key: string, value: string): string | undefined {
   switch (key) {
     case 'CONFIG_IDF_TARGET':
       return /^"esp32(?:s2|s3|c2|c3|c5|c6|c61|h2|h4|p4)?"$/.test(value)
@@ -48,6 +51,13 @@ function normalize(key: string, value: string): string | undefined {
     default:
       return value === 'y' || value === 'n' ? value : undefined;
   }
+}
+function normalize(key: string, value: string): string | undefined {
+  return key === 'CONFIG_LWIP_DNS_MAX_HOST_IP'
+    ? /^[1-8]$/.test(value)
+      ? value
+      : undefined
+    : normalizeStandard(key, value);
 }
 function configLine(raw: string): { key: string; value: string } | undefined {
   const line = raw.trim();
@@ -108,6 +118,36 @@ const expectedOverrides = [
   'EOF',
 ].join('\n');
 
+const bleCases = expectedCases
+  .replace('diag=n', 'diag=n\nble=y')
+  .replace('smoke) smoke=y ;;', 'smoke) smoke=y; ble=n ;;');
+const bleOverrides = expectedOverrides.replace(
+  'CONFIG_BASALT_BATTERY_MV=$diag',
+  'CONFIG_BASALT_BATTERY_MV=$diag\nCONFIG_BT_ENABLED=$ble',
+);
+function profileLayout(lines: string): 'legacy' | 'ble' | undefined {
+  const unique = (fragment: string) =>
+    lines.indexOf(fragment) !== -1 &&
+    lines.indexOf(fragment) === lines.lastIndexOf(fragment);
+  if (
+    !unique(
+      '-DSDKCONFIG_DEFAULTS="$PWD/sdkconfig.defaults;$out/variant.defaults" build size',
+    )
+  )
+    return undefined;
+  if (unique(bleCases) && unique(bleOverrides)) return 'ble';
+  if (unique(expectedCases) && unique(expectedOverrides)) return 'legacy';
+  return undefined;
+}
+function assignmentCounts(lines: string, layout: 'legacy' | 'ble'): boolean {
+  const counts = (pattern: RegExp) => (lines.match(pattern) ?? []).length;
+  return (
+    counts(/\b(?:smoke|diag)=/g) === 4 &&
+    counts(/CONFIG_BASALT_(?:SD_SMOKE|MOCK_NETWORK|BATTERY_MV)=/g) === 3 &&
+    counts(/\bble=/g) === (layout === 'ble' ? 2 : 0) &&
+    counts(/CONFIG_BT_ENABLED=/g) === (layout === 'ble' ? 1 : 0)
+  );
+}
 /**
  * Not a Bash interpreter: only recognize the documented, literal Basalt profile
  * block and ordered defaults argument. Any unsupported workflow stays unknown.
@@ -118,27 +158,15 @@ export function profileOverrides(text: string): Profiles | undefined {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .join('\n');
-  const unique = (fragment: string) =>
-    lines.indexOf(fragment) !== -1 &&
-    lines.indexOf(fragment) === lines.lastIndexOf(fragment);
-  if (
-    !unique(expectedCases) ||
-    !unique(expectedOverrides) ||
-    !unique(
-      '-DSDKCONFIG_DEFAULTS="$PWD/sdkconfig.defaults;$out/variant.defaults" build size',
-    )
-  )
-    return undefined;
-  if (
-    (lines.match(/\b(?:smoke|diag)=/g) ?? []).length !== 4 ||
-    (lines.match(/CONFIG_BASALT_(?:SD_SMOKE|MOCK_NETWORK|BATTERY_MV)=/g) ?? [])
-      .length !== 3
-  )
-    return undefined;
+  const layout = profileLayout(lines);
+  if (!layout || !assignmentCounts(lines, layout)) return undefined;
   const profile = (smoke: string, diag: string): ConfigValues => ({
     CONFIG_BASALT_SD_SMOKE: smoke,
     CONFIG_BASALT_MOCK_NETWORK: diag,
     CONFIG_BASALT_BATTERY_MV: diag,
+    ...(layout === 'ble'
+      ? { CONFIG_BT_ENABLED: smoke === 'y' ? 'n' : 'y' }
+      : {}),
   });
   return {
     interactive: profile('n', 'n'),
@@ -183,6 +211,20 @@ export function validateConfig(values: ConfigValues): string[] {
   )
     problems.push(
       'Main task stack differs from the workflow requirement (16384 bytes).',
+    );
+  return [...problems, ...securityWarnings(values)];
+}
+
+function securityWarnings(values: ConfigValues): string[] {
+  const problems: string[] = [];
+  if (values.CONFIG_COMPILER_STACK_CHECK_MODE_STRONG === 'n')
+    problems.push('Strong compiler stack protection is disabled.');
+  if (
+    values.CONFIG_LWIP_DNS_MAX_HOST_IP !== undefined &&
+    values.CONFIG_LWIP_DNS_MAX_HOST_IP !== '1'
+  )
+    problems.push(
+      'DNS host address limit differs from the SDK security baseline.',
     );
   return problems;
 }

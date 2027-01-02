@@ -2,7 +2,7 @@
 
 Use **FIRMWARE → Configure/build ADV firmware** in a trusted recognized
 local BasaltOS checkout. Select Interactive, Smoke or Diagnostics as usual.
-After a successful run of the existing offline ESP-IDF 5.5.4 Cardputer
+After a successful run of the project-pinned offline ESP-IDF Cardputer
 ADV workflow, Studio copies only its freshly generated application BIN
 before the disposable container and result directory are removed. A failed
 or cancelled build is recorded in existing firmware history, but does not

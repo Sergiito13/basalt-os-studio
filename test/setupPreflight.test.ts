@@ -7,6 +7,7 @@ import { expect, it, vi } from 'vitest';
 import { localDockerHost } from '../src/build/buildPlan';
 import { preflight } from '../src/setup/preflight';
 import { findTool, inspectTools } from '../src/setup/toolInventory';
+import { metadata, ref557, sdkFixture } from './support/sdk';
 
 it('reports missing tools without contacting any Docker endpoint', async () => {
   const inspect = vi.fn();
@@ -30,9 +31,12 @@ it('uses only outside-workspace absolute tool candidates and local cached-image 
   const bin = join(root, 'bin');
   const executable = (name: string) =>
     name + (process.platform === 'win32' ? '.exe' : '');
-  const inspect = vi.fn().mockResolvedValue('sha256:' + 'a'.repeat(64));
+  const inspect = vi.fn((_host: string, ref: string) =>
+    Promise.resolve(metadata(ref)),
+  );
   try {
     await mkdir(project);
+    await sdkFixture(project);
     await mkdir(bin);
     for (const name of ['cmake', 'ninja', 'g++', 'docker'])
       await writeFile(join(bin, executable(name)), 'inert fixture', {
@@ -49,9 +53,14 @@ it('uses only outside-workspace absolute tool candidates and local cached-image 
     expect(tools.map((r) => r.state)).toEqual(Array(5).fill('present'));
     expect(inspect).toHaveBeenCalledWith(
       localDockerHost(process.platform),
+      ref557,
       join(bin, executable('docker')),
     );
-    inspect.mockResolvedValue('not an image id');
+    expect(tools.at(-1)?.detail).toContain('Declared ESP-IDF 5.5.7');
+    expect(tools.at(-1)?.detail).toContain(
+      'SDK version actually compiled: N/D',
+    );
+    inspect.mockResolvedValue({ ...metadata(ref557), id: 'not an image id' });
     expect(
       (await inspectTools(process.platform, path, project, inspect)).at(-1)
         ?.state,
