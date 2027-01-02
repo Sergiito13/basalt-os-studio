@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import * as vscode from 'vscode';
@@ -11,7 +12,10 @@ import {
   BridgeSession,
   type BridgeStatus,
 } from '../simulator/bridgeSession';
-import { planSimulator } from '../simulator/desktopSimulator';
+import {
+  planSimulator,
+  type SimulatorPlan,
+} from '../simulator/desktopSimulator';
 import {
   type DiagnosticCommand,
   type DiagnosticSnapshot,
@@ -23,8 +27,9 @@ import {
   PerformanceComparison,
 } from '../simulator/performance';
 import {
-  busy,
+  type ProjectReservation,
   recognized,
+  reserveProject,
   selectProject,
   stillOpen,
 } from '../simulator/simulatorCommands';
@@ -184,6 +189,7 @@ export class SimulatorPreview implements vscode.Disposable {
       },
     );
     panel.webview.onDidReceiveMessage((value: unknown) => {
+      if (this.session !== session) return;
       const action = previewAction(value);
       if (action)
         void this.handle(action).catch(() => this.sendStatus('error'));
@@ -289,20 +295,7 @@ export class SimulatorPreview implements vscode.Disposable {
       this.sendStatus('stopped');
       return undefined;
     }
-    const plan = await planSimulator(
-      folder.uri.fsPath,
-      process.platform,
-      'launchBridge',
-    );
-    if (token !== this.generation) return undefined;
-    if (!stillOpen(folder) || busy(folder) || plan.kind !== 'ready') {
-      void vscode.window.showWarningMessage(
-        'Stop any simulator task, then Configure and Build embedded simulator (requires BasaltOS Studio bridge).',
-      );
-      this.sendStatus('error');
-      return undefined;
-    }
-    return { folder, plan };
+    return folder;
   }
 
   private canStartMode(mode: BridgeMode): boolean {
@@ -333,27 +326,119 @@ export class SimulatorPreview implements vscode.Disposable {
     const token = ++this.generation;
     this.sendStatus('starting');
     try {
-      const prepared = await this.prepare(preferred, token);
-      if (!prepared) return;
-      this.folder = prepared.folder;
-      this.mode = mode;
-      if (
-        !(await this.preparePerformance(mode, prepared.plan.command, token)) ||
-        token !== this.generation
-      )
-        return;
-      if (!this.canStartMode(mode)) {
-        this.sendStatus(session.state);
+      const folder = await this.prepare(preferred, token);
+      if (!folder) return;
+      const lease = await reserveProject(folder);
+      if (!lease) {
+        if (token === this.generation) this.unavailable();
         return;
       }
-      this.visualRegression.start(prepared.folder.uri.toString());
-      this.suiteComparison.reset();
-      session.start(prepared.plan.command, prepared.plan.cwd, mode);
+      await this.launchReserved(session, folder, lease, mode, token);
     } finally {
       if (token === this.generation) this.selecting = false;
     }
   }
 
+  private unavailable(): void {
+    void vscode.window.showWarningMessage(
+      'Stop any simulator task, then Configure and Build embedded simulator (requires BasaltOS Studio bridge).',
+    );
+    this.sendStatus('error');
+  }
+
+  private async launchPlan(
+    folder: vscode.WorkspaceFolder,
+    lease: ProjectReservation,
+    token: number,
+  ) {
+    if (token !== this.generation) return undefined;
+    this.folder = folder;
+    const plan = await planSimulator(
+      folder.uri.fsPath,
+      process.platform,
+      'launchBridge',
+    );
+    if (token !== this.generation) return undefined;
+    if (
+      !stillOpen(folder) ||
+      plan.kind !== 'ready' ||
+      !lease.matches(plan.cwd)
+    ) {
+      this.unavailable();
+      return undefined;
+    }
+    return plan;
+  }
+
+  private async prepareLaunch(
+    folder: vscode.WorkspaceFolder,
+    lease: ProjectReservation,
+    mode: BridgeMode,
+    token: number,
+    plan: Extract<SimulatorPlan, { kind: 'ready' }>,
+  ) {
+    try {
+      const before = await this.executableIdentity(plan.command);
+      if (!(await this.preparePerformance(mode, plan.command, token)))
+        return undefined;
+      const final = await this.launchPlan(folder, lease, token);
+      if (!final) return undefined;
+      if (
+        final.command !== plan.command ||
+        before !== (await this.executableIdentity(final.command))
+      ) {
+        if (this.validGeneration(token)) this.unavailable();
+        return undefined;
+      }
+      return this.validGeneration(token) ? final : undefined;
+    } catch {
+      if (this.validGeneration(token)) this.unavailable();
+      return undefined;
+    }
+  }
+
+  private async executableIdentity(command: string): Promise<string> {
+    const info = await lstat(command);
+    if (!info.isFile() || info.isSymbolicLink())
+      throw new Error('Bridge executable unavailable');
+    return [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(
+      ':',
+    );
+  }
+  private async launchReserved(
+    session: BridgeSession,
+    folder: vscode.WorkspaceFolder,
+    lease: ProjectReservation,
+    mode: BridgeMode,
+    token: number,
+  ): Promise<void> {
+    let close: Promise<void> | undefined;
+    try {
+      const plan = await this.launchPlan(folder, lease, token);
+      if (!plan || token !== this.generation) return;
+      this.mode = mode;
+      const ready = await this.prepareLaunch(folder, lease, mode, token, plan);
+      if (!ready || token !== this.generation) return;
+      if (!this.canStartMode(mode)) {
+        this.sendStatus(session.state);
+        return;
+      }
+      this.visualRegression.start(folder.uri.toString());
+      this.suiteComparison.reset();
+      try {
+        session.start(ready.command, ready.cwd, mode);
+      } finally {
+        if (session.active) close = session.whenClosed();
+        if (close && mode === 'performance') {
+          this.measuringPerformance = true;
+          this.sendPerformance();
+        }
+      }
+    } finally {
+      if (close) void close.then(() => lease.release());
+      else lease.release();
+    }
+  }
   private validGeneration(token: number): boolean {
     return token === this.generation && !!this.folder && stillOpen(this.folder);
   }
@@ -369,8 +454,6 @@ export class SimulatorPreview implements vscode.Disposable {
       const build = await buildFingerprint(command);
       if (!this.validGeneration(token)) return false;
       this.performanceBuild = build;
-      this.measuringPerformance = true;
-      this.sendPerformance();
       return true;
     } catch {
       if (this.validGeneration(token)) {

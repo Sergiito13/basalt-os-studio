@@ -12,6 +12,7 @@ import {
 } from '../src/core/appearance';
 import { BridgeSession } from '../src/simulator/bridgeSession';
 import * as performance from '../src/simulator/performance';
+import { perform } from '../src/simulator/simulatorCommands';
 import { previewHtml } from '../src/views/previewHtml';
 import { SimulatorPreview } from '../src/views/simulatorPreview';
 import { createdPanels } from './support/api';
@@ -272,6 +273,20 @@ it('requires a trusted local recognized project and fixed built bridge before ex
       }),
     );
     expect(launch).toHaveBeenCalledTimes(3);
+    // External rewrite during the awaited fingerprint must not launch stale provenance.
+    fingerprint.mockImplementationOnce(async () => {
+      await writeFile(binary, 'changed during fingerprint');
+      return 'stale-fingerprint';
+    });
+    vi.mocked(panel.webview.postMessage).mockClear();
+    panel.message({ type: 'startPerformance' });
+    await vi.waitFor(() =>
+      expect(panel.webview.postMessage).toHaveBeenCalledWith({
+        type: 'status',
+        status: 'error',
+      }),
+    );
+    expect(launch).toHaveBeenCalledTimes(3);
     fingerprint.mockRestore();
     panel.message({ type: 'startPerformance' });
     await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(4));
@@ -338,4 +353,126 @@ it('only saves explicit valid navigation, loads local state and does not auto-ru
   });
   expect(launch).not.toHaveBeenCalled();
   reopened.dispose();
+});
+
+it('reserves the project while fingerprinting and releases after cancelled preflight settles', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-preflight-'));
+  const preview = new SimulatorPreview(makePreference());
+  let finish: (fingerprint: string) => void = () => {};
+  const fingerprint = vi
+    .spyOn(performance, 'buildFingerprint')
+    .mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+  const launch = vi
+    .spyOn(BridgeSession.prototype, 'start')
+    .mockImplementation(() => undefined);
+  try {
+    await writeFile(join(root, 'CMakeLists.txt'), 'project(BasaltOS)');
+    await writeFile(
+      join(root, 'CMakePresets.json'),
+      '{"configurePresets":[{"name":"desktop-debug"}]}',
+    );
+    const dir = join(root, 'build', 'desktop-debug', 'simulator');
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(
+        dir,
+        process.platform === 'win32'
+          ? 'basalt_studio_bridge.exe'
+          : 'basalt_studio_bridge',
+      ),
+      'fixture',
+      { mode: 0o755 },
+    );
+    vi.spyOn(vscode.workspace, 'workspaceFolders', 'get').mockReturnValue([
+      { name: 'fixture', uri: vscode.Uri.file(root), index: 0 },
+    ]);
+    preview.open();
+    const panel = createdPanels[0];
+    panel?.message({ type: 'startPerformance' });
+    await vi.waitFor(() => expect(fingerprint).toHaveBeenCalledTimes(1));
+    await perform('configure');
+    expect(vscode.tasks.executeTask).not.toHaveBeenCalled();
+    panel?.dispose();
+    await perform('configure');
+    expect(vscode.tasks.executeTask).not.toHaveBeenCalled();
+    finish('fixture');
+    await vi.waitFor(async () => {
+      await perform('configure');
+      expect(vscode.tasks.executeTask).toHaveBeenCalledTimes(1);
+    });
+    expect(launch).not.toHaveBeenCalled();
+  } finally {
+    finish('fixture');
+    preview.dispose();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('keeps the disposed panel reservation until its child actually closes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-closing-'));
+  const preview = new SimulatorPreview(makePreference());
+  const owners = new Set<BridgeSession>();
+  let close: () => void = () => {};
+  const closed = new Promise<void>((resolve) => {
+    close = resolve;
+  });
+  const launch = vi
+    .spyOn(BridgeSession.prototype, 'start')
+    .mockImplementation(function (this: BridgeSession) {
+      owners.add(this);
+    });
+  vi.spyOn(BridgeSession.prototype, 'active', 'get').mockImplementation(
+    function (this: BridgeSession) {
+      return owners.has(this);
+    },
+  );
+  vi.spyOn(BridgeSession.prototype, 'whenClosed').mockReturnValue(closed);
+  vi.spyOn(BridgeSession.prototype, 'stop').mockResolvedValue();
+  try {
+    await writeFile(join(root, 'CMakeLists.txt'), 'project(BasaltOS)');
+    await writeFile(
+      join(root, 'CMakePresets.json'),
+      '{"configurePresets":[{"name":"desktop-debug"}]}',
+    );
+    const dir = join(root, 'build', 'desktop-debug', 'simulator');
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(
+        dir,
+        process.platform === 'win32'
+          ? 'basalt_studio_bridge.exe'
+          : 'basalt_studio_bridge',
+      ),
+      'fixture',
+      { mode: 0o755 },
+    );
+    vi.spyOn(vscode.workspace, 'workspaceFolders', 'get').mockReturnValue([
+      { name: 'fixture', uri: vscode.Uri.file(root), index: 0 },
+    ]);
+    preview.open();
+    createdPanels[0]?.message({ type: 'start' });
+    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(1));
+    createdPanels[0]?.dispose();
+    preview.open();
+    createdPanels[1]?.message({ type: 'start' });
+    await vi.waitFor(() =>
+      expect(vscode.window.showWarningMessage).toHaveBeenCalled(),
+    );
+    expect(launch).toHaveBeenCalledTimes(1);
+    await perform('configure');
+    expect(vscode.tasks.executeTask).not.toHaveBeenCalled();
+    close();
+    await closed;
+    await perform('configure');
+    expect(vscode.tasks.executeTask).toHaveBeenCalledTimes(1);
+  } finally {
+    close();
+    preview.dispose();
+    await rm(root, { recursive: true, force: true });
+  }
 });

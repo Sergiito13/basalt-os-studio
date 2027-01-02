@@ -18,7 +18,11 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
       },
       views: { [studioIds.container]: [{ id: studioIds.projects }] },
       taskDefinitions: [
-        { type: 'basaltStudioSimulator', required: ['project', 'operation'] },
+        {
+          type: 'basaltStudioSimulator',
+          required: ['project', 'operation', 'run'],
+          properties: { projectKey: { type: 'string' } },
+        },
         {
           type: 'basaltStudioBuild',
           required: ['project', 'operation', 'run'],

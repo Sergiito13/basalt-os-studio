@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import { join } from 'node:path';
 
 import { expect, it, vi } from 'vitest';
@@ -665,5 +665,78 @@ it('storage file exercise requires a BSF5 process; manual, fault and hidden inpu
     });
   } finally {
     await invalid.stop();
+  }
+});
+
+it('discards queued input accepted before hide, even when an outstanding ACK arrives later', async () => {
+  const delayed = fixture.replace('send(b)', 'setTimeout(()=>send(b),150)');
+  const frames = vi.fn();
+  const session = new BridgeSession(vi.fn(), frames, launch(delayed));
+  try {
+    session.start('unused', 'unused');
+    await vi.waitFor(() => expect(session.state).toBe('running'));
+    session.key(128);
+    session.key(129);
+    session.setVisible(false);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(
+      frames.mock.calls.some(
+        (args) => args[0] === Buffer.alloc(64800, 129).toString('base64'),
+      ),
+    ).toBe(false);
+    session.setVisible(true);
+    session.key(130);
+    await vi.waitFor(() =>
+      expect(frames).toHaveBeenCalledWith(
+        Buffer.alloc(64800, 130).toString('base64'),
+      ),
+    );
+  } finally {
+    await session.stop();
+  }
+});
+
+it('bounds stop after failed signals, retains the owned child, and recovers only after close', async () => {
+  let child: ChildProcessWithoutNullStreams | undefined;
+  const runner = vi.fn(() => {
+    child = launch(fixture)();
+    return child;
+  });
+  const session = new BridgeSession(vi.fn(), vi.fn(), runner);
+  try {
+    session.start('unused', 'unused');
+    await vi.waitFor(() => expect(session.state).toBe('running'));
+    if (!child) throw new Error('No child');
+    const signals = vi.spyOn(child, 'kill').mockImplementation(() => {
+      throw new Error('fixture signal failure');
+    });
+    vi.useFakeTimers();
+    const stop = session.stop();
+    const closed = vi.fn();
+    void session.whenClosed().then(closed);
+    await vi.advanceTimersByTimeAsync(5000);
+    await stop;
+    expect(session.state).toBe('error');
+    expect(session.active).toBe(true);
+    expect(closed).not.toHaveBeenCalled();
+    expect(signals.mock.calls).toEqual([['SIGTERM'], ['SIGKILL']]);
+    session.start('unused', 'unused');
+    expect(runner).toHaveBeenCalledTimes(1);
+    await session.stop();
+    expect(signals).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+    signals.mockRestore();
+    child.kill();
+    await session.whenClosed();
+    expect(session.active).toBe(false);
+    expect(closed).toHaveBeenCalledTimes(1);
+    session.start('unused', 'unused');
+    await vi.waitFor(() => expect(session.state).toBe('running'));
+    expect(runner).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    child?.kill();
+    await session.whenClosed();
   }
 });

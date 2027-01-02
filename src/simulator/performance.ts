@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+
+import { readLocalBytes } from '../setup/artifact';
 export const performanceBytes = 12;
 const unavailable = 0xffffffff;
 export const totalRequests = 24;
@@ -103,11 +104,11 @@ export class PerformanceRun {
   }
 }
 
+/** Read a bounded regular executable, verifying the opened file before and after the read. */
 export async function buildFingerprint(executable: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(executable))
-    hash.update(chunk as Buffer);
-  return hash.digest('hex');
+  const bytes = await readLocalBytes(executable, 64 * 1024 * 1024);
+  if (!bytes) throw new Error('Bridge executable unavailable');
+  return createHash('sha256').update(bytes).digest('hex');
 }
 export interface PerformanceReport {
   readonly build: string;
