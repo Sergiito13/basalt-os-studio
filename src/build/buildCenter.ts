@@ -341,7 +341,7 @@ export class BuildCenter implements vscode.Disposable {
     run: Run,
     metrics: Partial<BuildRecord>,
     status: BuildStatus,
-  ): Promise<void> {
+  ): Promise<BuildRecord['archive']> {
     if (
       !this.archive ||
       status !== 'passed' ||
@@ -361,6 +361,7 @@ export class BuildCenter implements vscode.Disposable {
       ...(after ? { after } : {}),
     });
     this.showArchiveOutcome(saved);
+    return saved;
   }
 
   private showArchiveOutcome(saved: string): void {
@@ -381,10 +382,11 @@ export class BuildCenter implements vscode.Disposable {
     if (!this.runs.delete(run.id)) return;
     try {
       const metrics = await this.details(run, exitCode);
-      await this.preserveImage(run, metrics, status);
+      const archive = await this.preserveImage(run, metrics, status);
       this.record(run, status, {
         ...(exitCode === undefined ? {} : { exitCode }),
         ...(reason ? { reason } : {}),
+        ...(archive ? { archive } : {}),
         ...metrics,
       });
     } finally {

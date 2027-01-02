@@ -6,11 +6,13 @@ import {
   validFirmware,
 } from '../build/firmwareHistory';
 import {
+  bindingEvidence,
   definitions,
   type LabSnapshot,
   observations,
   statusLabels,
 } from '../physical/checklist';
+import type { FlashEvent } from '../physical/flashWorkflow';
 import type { BridgeMode } from '../simulator/bridgeSession';
 import type { DiagnosticSnapshot } from '../simulator/diagnostics';
 import {
@@ -24,6 +26,7 @@ export const evidenceLabels = {
   build: 'Build and host tests',
   simulation: 'Simulator',
   physical: 'Physical checklist',
+  flash: 'Flash journal (contains device MAC)',
 } as const;
 export type Evidence = keyof typeof evidenceLabels;
 export type PhysicalEvidence = { capturedAt: number; snapshot: LabSnapshot };
@@ -47,6 +50,7 @@ export interface ReportInput {
   history?: readonly HistoryEntry[];
   simulation?: SimulatorEvidence;
   physical?: PhysicalEvidence;
+  flash?: readonly FlashEvent[];
 }
 interface Section {
   id: Evidence;
@@ -64,6 +68,7 @@ const keys: readonly Evidence[] = [
   'build',
   'simulation',
   'physical',
+  'flash',
 ];
 const time = (value: number) =>
   Number.isSafeInteger(value) && value >= 0 && value <= 8640000000000000
@@ -78,11 +83,22 @@ const status = (value: string) =>
     ? value
     : 'N/D';
 function provenance(entry: FirmwareEntry): string {
+  if (entry.source === 'ci-declared')
+    return 'CI-declared; verified integrity only, no CI attestation or installed image proof';
   return entry.source === 'clean-at-boundaries'
     ? 'clean at build boundaries; not proof of installed image'
     : entry.source === 'dirty-or-changed'
       ? 'dirty/changed; not exact build provenance'
       : 'N/D';
+}
+function firmwareSource(entry: FirmwareEntry): string[] {
+  return [
+    entry.status === 'candidate'
+      ? 'Source: CI-declared candidate archive; integrity only.'
+      : 'Source: local firmware archive, successful build metadata only.',
+    `SDK index (declared): ${entry.sdk?.indexDigest ?? 'N/D'}`,
+    `Candidate manifest SHA-256: ${entry.candidateManifestSha256 ?? 'N/D'}`,
+  ];
 }
 function firmwareLines(input: ReportInput): string[] {
   const f = input.firmware;
@@ -95,7 +111,7 @@ function firmwareLines(input: ReportInput): string[] {
   const entry = f.entry,
     verified = f.state === 'verified';
   return [
-    'Source: local firmware archive, successful build metadata only.',
+    ...firmwareSource(entry),
     `Archived at (UTC): ${time(entry.time)}`,
     `Integrity: ${verified ? 'Verified at' : 'Invalid or unavailable at'} ${time(f.checkedAt)} (archive bytes, not installed board).`,
     `Version: ${/^[a-zA-Z0-9._+~-]{1,31}$/.test(entry.version) ? entry.version : 'N/D'}`,
@@ -213,7 +229,30 @@ function physicalLines(input: ReportInput): string[] {
       ([state, count]) =>
         `${statusLabels[state as keyof typeof statusLabels]}: ${count}`,
     ),
+    bindingEvidence(p.snapshot.candidate),
     ...rows,
+  ];
+}
+function flashLines(input: ReportInput): string[] {
+  const events = input.flash ?? [];
+  if (!events.length) return [nd];
+  return [
+    'Local explicit flash operations; device identity and hashes are private. No automatic hardware certification.',
+    ...events.map((e) => {
+      const timeLabel = e.time === undefined ? 'N/D' : time(e.time);
+      return [
+        timeLabel,
+        e.step,
+        e.result,
+        e.board
+          ? e.board.chip + ' ' + e.board.port + ' MAC ' + e.board.mac
+          : '',
+        e.commit ? 'Commit ' + e.commit : '',
+        e.sha256 ? 'SHA-256 ' + e.sha256 : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+    }),
   ];
 }
 const collectors: Record<Evidence, (input: ReportInput) => string[]> = {
@@ -221,6 +260,7 @@ const collectors: Record<Evidence, (input: ReportInput) => string[]> = {
   build: buildLines,
   simulation: simulationLines,
   physical: physicalLines,
+  flash: flashLines,
 };
 export function createDiagnosticReport(input: ReportInput): DiagnosticReport {
   return {
@@ -249,6 +289,9 @@ export function reportText(report: DiagnosticReport): string {
       ...section.lines,
       '',
     ]),
+    ...(report.sections.some((s) => s.id === 'flash')
+      ? ['Flash journal includes private device MAC; review before sharing.']
+      : []),
     'No private project paths/names, raw serial, PIN, secrets or telemetry included.',
     '',
   ].join('\n');

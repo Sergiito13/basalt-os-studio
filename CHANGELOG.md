@@ -36,3 +36,12 @@
 
 - BSST-002 - modular architecture, project recognition and local workspace sidebar.
 - BSST-001 - establish the development foundation and minimal extension entry point.
+
+### Board readiness
+
+- Import complete CI-declared ADV candidates and verify package layout, hashes, SDK pin and license without flashing.
+- Separate local build exit status from archive preservation and report saved candidate evidence in first-connection setup.
+- Add HW-011 manual physical checks and explicit candidate association; preserve unbound/simulation/unavailable distinctions.
+- Shared BSF1–7 contract fixture; ESP-IDF BLE profile inspection remains compatible with fixed SDK workflow.
+
+- Flash and recovery lab: explicit local device identity, per-MAC full factory backup, archive hash-gated installation/recovery, range readback, manual boot capture and opt-in audit journal. Tested with synthetic flash and command fixtures only.

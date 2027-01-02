@@ -21,6 +21,7 @@ const labels: Record<SerialState, string> = {
 
 export class SerialMonitor implements vscode.Disposable {
   private selecting = false;
+  private flashReserved = false;
   private generation = 0;
   private disposed = false;
   private source: SerialSource = 'none';
@@ -34,7 +35,7 @@ export class SerialMonitor implements vscode.Disposable {
   );
   private readonly analyzer = new SerialAnalyzerPanel({
     view: (query) => analyze(this.snapshot, this.source, this.status, query),
-    busy: () => this.selecting || !this.session.available,
+    busy: () => this.selecting || this.flashReserved || !this.session.available,
     demo: () => this.startDemo(),
     connect: () => this.connect(),
     disconnect: () => this.disconnect(),
@@ -73,6 +74,7 @@ export class SerialMonitor implements vscode.Disposable {
       this.disposed ||
       !vscode.workspace.isTrusted ||
       vscode.env.remoteName ||
+      this.flashReserved ||
       this.selecting ||
       !this.session.available
     )
@@ -83,14 +85,17 @@ export class SerialMonitor implements vscode.Disposable {
     this.openAnalyzer();
     this.redraw();
   }
+  private canConnect(): boolean {
+    return (
+      !this.disposed &&
+      vscode.workspace.isTrusted &&
+      !this.flashReserved &&
+      !this.selecting &&
+      this.session.available
+    );
+  }
   async connect(): Promise<void> {
-    if (
-      this.disposed ||
-      !vscode.workspace.isTrusted ||
-      this.selecting ||
-      !this.session.available
-    )
-      return;
+    if (!this.canConnect()) return;
     if (process.platform !== 'win32' || vscode.env.remoteName) {
       void vscode.window.showWarningMessage(
         'Serial monitor requires a local Windows VS Code session.',
@@ -137,6 +142,64 @@ export class SerialMonitor implements vscode.Disposable {
     this.source = 'live';
     this.openAnalyzer();
     this.session.connect(selected);
+  }
+  reserveFlash(): (() => void) | undefined {
+    if (
+      this.disposed ||
+      this.flashReserved ||
+      this.selecting ||
+      !this.session.available
+    )
+      return;
+    this.flashReserved = true;
+    return () => {
+      this.flashReserved = false;
+      this.redraw();
+    };
+  }
+  async captureBoot(port: string): Promise<string | undefined> {
+    if (
+      !this.flashReserved ||
+      this.disposed ||
+      !this.session.available ||
+      !vscode.workspace.isTrusted
+    )
+      return;
+    this.source = 'live';
+    this.openAnalyzer();
+    this.session.connect(port);
+    try {
+      for (let i = 0; i < 50 && this.session.state === 'connecting'; i++)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      if (this.session.state !== 'connected') return;
+      return await this.confirmBootCapture();
+    } finally {
+      this.disconnect();
+    }
+  }
+  private async confirmBootCapture(): Promise<string | undefined> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const answer = await Promise.race([
+        vscode.window.showInformationMessage(
+          'Reception ready. Reset the SAME board manually now; observe startup; do not enter credentials. Capture is saved locally only.',
+          { modal: true },
+          'Save observed boot log',
+        ),
+        new Promise<undefined>((resolve) => {
+          timer = setTimeout(() => resolve(undefined), 60000);
+        }),
+      ]);
+      if (
+        answer !== 'Save observed boot log' ||
+        !vscode.workspace.isTrusted ||
+        this.session.state !== 'connected'
+      )
+        return;
+      return this.snapshot.text.slice(-65536) || undefined;
+    } finally {
+      clearTimeout(timer);
+    }
   }
   disconnect(): void {
     this.generation++;

@@ -45,6 +45,15 @@ function resultItems(record: BuildRecord): vscode.TreeItem[] {
     record.reason ??
     label + ': ' + state + '; see task terminal for full output.';
   const rows = [first];
+  if (record.archive)
+    rows.push(
+      item(
+        'Firmware archive: ' + record.archive,
+        'archive',
+        undefined,
+        'Separate from process exit; application integrity only.',
+      ),
+    );
   if (record.reason) rows.push(item(record.reason, 'info'));
   return [...rows, ...measurementRows(record)];
 }

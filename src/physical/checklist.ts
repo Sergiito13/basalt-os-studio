@@ -87,6 +87,64 @@ export const definitions = [
       'Reviewed local audio test did not behave as expected.',
     ],
   },
+  {
+    id: 'wifi-scan',
+    title: 'HW-011 Wi-Fi scan',
+    procedure:
+      'On the board, explicitly scan authorized lab networks, then cancel. Do not retain identifiers.',
+    pass: 'Scan and cancellation observed.',
+    fail: ['Scan or cancellation failed.'],
+  },
+  {
+    id: 'wifi-join',
+    title: 'HW-011 Wi-Fi join',
+    procedure:
+      'Join only an authorized test AP, verify status, disconnect; no keys or identifiers recorded.',
+    pass: 'Join and disconnect observed.',
+    fail: ['Join or disconnect failed.'],
+  },
+  {
+    id: 'ble-scan',
+    title: 'HW-011 BLE passive scan',
+    procedure:
+      'Observe authorized lab beacon, cancel scan and confirm radio released. Do not store addresses.',
+    pass: 'Scan and cancellation observed.',
+    fail: ['Scan or cancellation failed.'],
+  },
+  {
+    id: 'bmi270',
+    title: 'HW-011 BMI270',
+    procedure:
+      'Manually rotate board on each axis, observe acceleration and gyro readings, stop measurement.',
+    pass: 'Axis response and measurement stop observed.',
+    fail: ['Axes or measurement stop failed.'],
+  },
+  {
+    id: 'clock',
+    title: 'HW-011 Clock',
+    procedure:
+      'Compare clock to a known civil time, check timezone and normal lock/unlock. Do not record PIN.',
+    pass: 'Time display, timezone and lock observed.',
+    fail: ['Time or lock behavior failed.'],
+  },
+  {
+    id: 'standby',
+    title: 'HW-011 Safe standby',
+    procedure:
+      'Use safe standby, observe display off, wake with one key and verify lock. No current savings inferred.',
+    pass: 'Display off, wake and lock observed.',
+    fail: ['Display or wake/lock failed.'],
+  },
+  {
+    id: 'sd-write',
+    title: 'HW-011 microSD test write',
+    procedure:
+      'With disposable card and authorized on-device test, verify a new test file or numbered copy, read it back, preserve original, then safely unmount. No deletion, overwrite or format. Never test personal card.',
+    pass: 'New file/copy, readback, original preservation and unmount observed.',
+    fail: [
+      'New-file write, readback, original preservation or unmount failed.',
+    ],
+  },
 ] as const;
 
 export type CheckId = (typeof definitions)[number]['id'];
@@ -142,7 +200,7 @@ function findDefinition(id: unknown): Definition | undefined {
 }
 
 export type LabAction =
-  | { type: 'ready' | 'reset' | 'export' }
+  | { type: 'ready' | 'reset' | 'export' | 'linkCandidate' }
   | { type: 'record'; check: CheckId; observation: string };
 
 function recordAction(row: Record<string, unknown>): LabAction | undefined {
@@ -169,7 +227,10 @@ export function labAction(value: unknown): LabAction | undefined {
   if (!Object.hasOwn(row, 'type')) return undefined;
   if (
     Object.keys(row).length === 1 &&
-    (row.type === 'ready' || row.type === 'reset' || row.type === 'export')
+    (row.type === 'ready' ||
+      row.type === 'reset' ||
+      row.type === 'export' ||
+      row.type === 'linkCandidate')
   )
     return { type: row.type };
   return recordAction(row);
@@ -178,13 +239,37 @@ export interface ResultRow extends Observation {
   check: CheckId;
   title: string;
 }
+export type CandidateBinding = {
+  commit: string;
+  sha256: string;
+  indexDigest: string;
+  source: 'ci-declared' | 'clean-at-boundaries';
+};
+export function bindingEvidence(binding?: CandidateBinding): string {
+  return binding
+    ? 'Manually declared candidate (not proof of installed image): ' +
+        binding.commit +
+        ' | application SHA-256 ' +
+        binding.sha256 +
+        ' | SDK index ' +
+        binding.indexDigest +
+        ' | ' +
+        binding.source
+    : 'Unbound: observations do not certify any candidate binary.';
+}
 export interface LabSnapshot {
+  candidate?: CandidateBinding;
   profile: FirmwareProfile;
   rows: readonly ResultRow[];
   counts: Record<PhysicalStatus, number>;
 }
 
 export class PhysicalRun {
+  private candidate?: CandidateBinding;
+  bind(candidate: CandidateBinding): void {
+    this.reset();
+    this.candidate = { ...candidate };
+  }
   private readonly results = new Map<CheckId, Observation>();
   constructor(
     readonly profile: FirmwareProfile,
@@ -219,7 +304,12 @@ export class PhysicalRun {
       counts[current.status]++;
       return { check: check.id, title: check.title, ...current };
     });
-    return { profile: this.profile, rows, counts };
+    return {
+      profile: this.profile,
+      rows,
+      counts,
+      ...(this.candidate ? { candidate: { ...this.candidate } } : {}),
+    };
   }
 }
 
@@ -246,6 +336,7 @@ export function exportText(run: PhysicalRun): string {
     'BasaltOS Studio | Cardputer ADV physical validation | format v1',
     'Selected firmware profile: ' + snapshot.profile,
     'Manual operator record only. Studio did not query hardware, serial ports or firmware.',
+    bindingEvidence(snapshot.candidate),
     'Build history (not linked to the board or binary): ' +
       historicalEvidence(run.latest),
     '',

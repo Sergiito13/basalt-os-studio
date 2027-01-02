@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import * as vscode from 'vscode';
 
+import type { FirmwareArchive } from '../build/firmwareArchive';
 import type { FirmwareHistory } from '../build/firmwareHistory';
 import {
   type FirmwareProfile,
@@ -41,6 +42,7 @@ export class PhysicalLab implements vscode.Disposable {
         placeHolder: 'Choose installed/intended firmware profile (manual)',
       }),
     private readonly save = savePhysicalReport,
+    private readonly archive?: FirmwareArchive,
   ) {}
 
   command(): vscode.Disposable {
@@ -137,6 +139,7 @@ export class PhysicalLab implements vscode.Disposable {
     }
     session.busy = true;
     try {
+      if (action.type === 'linkCandidate') await this.linkCandidate(session);
       if (action.type === 'reset') await this.reset(session);
       if (action.type === 'export') await this.export(session);
     } finally {
@@ -145,6 +148,47 @@ export class PhysicalLab implements vscode.Disposable {
     }
   }
 
+  private async linkCandidate(session: Session) {
+    if (!this.archive) return;
+    const project = session.folder.uri.toString();
+    const inventory = await this.archive.list(project);
+    if (!this.allowed(session)) return;
+    const entries = inventory.entries.filter(
+      (entry) =>
+        entry.profile === session.run.profile && entry.source === 'ci-declared',
+    );
+    const chosen = await vscode.window.showQuickPick(
+      entries.map((entry) => ({
+        label: String(entry.commit),
+        detail: entry.sha256,
+        entry,
+      })),
+      { placeHolder: 'Select CI-declared candidate to manually bind' },
+    );
+    if (!chosen) return;
+    if (!this.allowed(session)) return;
+    const pkg = await this.archive.recovery(project, chosen.entry);
+    if (pkg.state !== 'verified' || !chosen.entry.commit || !chosen.entry.sdk) {
+      this.warn();
+      return;
+    }
+    const confirm = await vscode.window.showWarningMessage(
+      'Manually bind candidate? This resets observations and does not prove installation.',
+      { modal: true },
+      { title: 'Bind candidate' },
+    );
+    if (!this.confirmed(session, confirm?.title)) return;
+    session.run.bind({
+      commit: chosen.entry.commit,
+      sha256: chosen.entry.sha256,
+      indexDigest: chosen.entry.sdk.indexDigest,
+      source: 'ci-declared',
+    });
+    session.updatedAt = Date.now();
+  }
+  private confirmed(session: Session, title?: string) {
+    return title === 'Bind candidate' && this.allowed(session);
+  }
   private async reset(session: Session): Promise<void> {
     const chosen = await vscode.window.showWarningMessage(
       'Clear all manual observations in this checklist?',

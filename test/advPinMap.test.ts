@@ -59,7 +59,9 @@ it('separates GPIO assignments from firmware support and notes coupled power and
   expect(pinFor(38)?.notes).toContain('RGB');
   expect(pinFor(38)?.status).toBe('internal');
   expect(pinFor(10)?.firmware).toBe('conditional');
-  expect(pinFor(41)?.firmware).toBe('documented');
+  expect(pinFor(41)?.firmware).toBe('conditional');
+  expect(pinFor(42)?.firmware).toBe('conditional');
+  expect(pinFor(43)?.firmware).toBe('conditional');
   expect(pinFor(46)?.strap).toBe(true);
   expect(pinFor(3)?.strap).toBe(true);
 });
@@ -78,7 +80,7 @@ it('only treats matching I2C/SPI functions as conceptually shared, not free', ()
   expect(assessAssignment(22, 'dedicated').state).toBe('unavailable');
 });
 it('flags documented internal I2C address collisions and refuses missing or reserved addresses', () => {
-  for (const a of ['0x18', '0x34', '0x69'])
+  for (const a of ['0x18', '0x34', '0x68', '0x69'])
     expect(assessAddress(a).state).toBe('conflict');
   for (const a of ['', '0x00', '0x78', 'not-a-number'])
     expect(assessAddress(a).state).toBe('review');

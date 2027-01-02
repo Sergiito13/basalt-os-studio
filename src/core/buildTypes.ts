@@ -50,6 +50,7 @@ export type BuildRecord = {
   name: string;
   operation: BuildOperation;
   status: BuildStatus;
+  archive?: 'saved' | 'full' | 'invalid' | 'unavailable';
   observedAt?: number;
   exitCode?: number;
   reason?: string;

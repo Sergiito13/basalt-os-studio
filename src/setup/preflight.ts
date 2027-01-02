@@ -1,3 +1,4 @@
+import type { FirmwareEntry } from '../build/firmwareArchive';
 import type { HistoryEntry } from '../build/firmwareHistory';
 import type { FirmwareProfile } from '../core/buildTypes';
 import { planSimulator } from '../simulator/desktopSimulator';
@@ -11,6 +12,7 @@ export interface Preflight {
   workflow: boolean;
   tools: ToolCheck[];
   artifact: Artifact;
+  savedFirmware?: { entry: FirmwareEntry; complete: boolean };
   latest?: HistoryEntry;
   serial: string;
 }

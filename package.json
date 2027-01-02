@@ -124,6 +124,12 @@
     },
     "commands": [
       {
+        "title": "Flash and recovery lab",
+        "command": "basaltStudio.device.flashLab",
+        "category": "BasaltOS Studio",
+        "icon": "$(shield)"
+      },
+      {
         "title": "Refresh projects",
         "command": "basaltStudio.refresh",
         "category": "BasaltOS Studio",
@@ -194,6 +200,11 @@
         "command": "basaltStudio.firmware.cancel",
         "category": "BasaltOS Studio",
         "icon": "$(debug-stop)"
+      },
+      {
+        "command": "basaltStudio.firmware.importCandidate",
+        "title": "Import verified CI candidate",
+        "category": "BasaltOS Studio"
       },
       {
         "title": "Select and verify saved firmware",

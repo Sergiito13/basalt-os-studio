@@ -7,7 +7,7 @@ export const sources = {
   chip: 'https://docs.espressif.com/projects/esp-idf/en/v5.4.5/esp32s3/api-reference/peripherals/gpio.html',
   codec: 'https://github.com/m5stack/M5Unified/blob/master/src/M5Unified.inl',
   firmware:
-    'https://github.com/Sergiito13/basalt-os/tree/cc6a3d3f5703739989370014d4ce0c801d2e2acd/firmware/cardputer-adv/main',
+    'https://github.com/Sergiito13/basalt-os/tree/fc197645026edf2d71843c027772d8423d496150/firmware/cardputer-adv/main',
 } as const;
 export type PinStatus =
   'internal' | 'shared' | 'exposed' | 'reserved' | 'unknown';
@@ -113,7 +113,7 @@ function pin(
 const cap = 'Cap-Bus';
 const i2c = 'Internal I2C';
 const i2cNote =
-  'Keyboard TCA8418 (0x34), codec ES8311 (0x18, M5Unified), BMI270 (0x69) and Cap-Bus. Keyboard driver registered; codec/IMU use not established in pinned firmware.';
+  'Keyboard TCA8418 (0x34), codec ES8311 (0x18, M5Unified), BMI270 (0x69) and Cap-Bus. Keyboard, BMI270 (alternate 0x68 probe) and ES8311 test-tone driver share I2C; check physical bus arbitration.';
 const sdNote =
   'SD and Cap-Bus share this SPI signal. SD uses SPI2 on the pinned firmware. Separate chip selects and bus arbitration must be verified.';
 const strapNote = 'ESP32-S3 strapping pin: boot-level constraints apply.';
@@ -404,8 +404,8 @@ export const advPins: readonly Pin[] = [
     'internal',
     'ES8311 SCLK',
     'Audio',
-    'documented',
-    'Codec clock; hardware documented, use not established at pinned firmware revision.',
+    'conditional',
+    'Codec bit clock, explicit low-volume I2S TX tone in interactive/diagnostics; physical verification pending.',
     board + '3 and product PinMap',
   ),
   pin(
@@ -413,8 +413,8 @@ export const advPins: readonly Pin[] = [
     'internal',
     'ES8311 DSDIN',
     'Audio',
-    'documented',
-    'Codec digital audio input. Hardware documented; no pinned implementation asserted.',
+    'conditional',
+    'Codec digital audio input used by the I2S TX test-tone driver; physical verification pending.',
     board + '3 and product PinMap',
   ),
   pin(
@@ -422,8 +422,8 @@ export const advPins: readonly Pin[] = [
     'internal',
     'ES8311 LRCK',
     'Audio',
-    'documented',
-    'Codec word/select clock. Hardware documented; no pinned implementation asserted.',
+    'conditional',
+    'Codec word/select clock used by explicit I2S TX test tone; physical verification pending.',
     board + '3 and product PinMap',
   ),
   pin(
@@ -515,9 +515,10 @@ export function assessAssignment(gpio: number, role: Role): Assessment {
   };
 }
 export const internalAddresses: Readonly<Record<string, string>> = {
-  '0x18': 'ES8311 codec (M5Unified)',
+  '0x18': 'ES8311 codec (pinned audio driver)',
+  '0x68': 'BMI270 alternate address probed by the motion driver',
   '0x34': 'TCA8418 keyboard (schematic / pinned driver)',
-  '0x69': 'BMI270 IMU (schematic)',
+  '0x69': 'BMI270 IMU (schematic / motion driver)',
 };
 export function assessAddress(address: string): Assessment {
   const value = address.trim().toLowerCase();

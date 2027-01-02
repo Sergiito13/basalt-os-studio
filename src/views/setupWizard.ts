@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 
+import type { FirmwareArchive } from '../build/firmwareArchive';
 import type { FirmwareHistory } from '../build/firmwareHistory';
 import {
   type FirmwareProfile,
@@ -28,6 +29,7 @@ export class SetupWizard implements vscode.Disposable {
       vscode.window.showQuickPick([...firmwareProfiles], {
         placeHolder: 'Choose first-connection firmware profile',
       }),
+    private readonly archive?: FirmwareArchive,
   ) {}
 
   command(): vscode.Disposable {
@@ -68,9 +70,31 @@ export class SetupWizard implements vscode.Disposable {
       this.serial(),
     );
     if (!data || this.disposed || !stillOpen(folder)) return;
-    this.show(data);
+    await this.addArchive(data, folder, profile);
+    if (!this.disposed && stillOpen(folder)) this.show(data);
   }
 
+  private async addArchive(
+    data: Preflight,
+    folder: vscode.WorkspaceFolder,
+    profile: FirmwareProfile,
+  ) {
+    const project = folder.uri.toString();
+    const entry = (await this.archive?.list(project))?.entries.find(
+      (row) => row.profile === profile,
+    );
+    if (
+      entry &&
+      this.archive &&
+      (await this.archive.verify(project, entry)).state === 'verified'
+    ) {
+      data.savedFirmware = {
+        entry,
+        complete:
+          (await this.archive.recovery(project, entry)).state === 'verified',
+      };
+    }
+  }
   private show(data: Preflight): void {
     if (!this.panel) {
       const panel = vscode.window.createWebviewPanel(

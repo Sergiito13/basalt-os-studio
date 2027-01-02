@@ -1,5 +1,6 @@
 export const studioIds = {
   container: 'basaltStudio',
+  flashLab: 'basaltStudio.device.flashLab',
   projects: 'basaltStudio.projects',
   refresh: 'basaltStudio.refresh',
   configureSimulator: 'basaltStudio.simulator.configure',
@@ -8,6 +9,7 @@ export const studioIds = {
   buildBridge: 'basaltStudio.simulator.buildBridge',
   buildFirmware: 'basaltStudio.firmware.build',
   cancelFirmware: 'basaltStudio.firmware.cancel',
+  importCandidate: 'basaltStudio.firmware.importCandidate',
   selectFirmware: 'basaltStudio.firmware.select',
   compareFirmware: 'basaltStudio.firmware.compare',
   espIdfInspector: 'basaltStudio.firmware.espIdfInspector',

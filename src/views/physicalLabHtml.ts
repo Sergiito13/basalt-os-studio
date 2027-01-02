@@ -1,4 +1,5 @@
 import {
+  bindingEvidence,
   definitions,
   historicalEvidence,
   observations,
@@ -34,6 +35,7 @@ export function stateMessage(run: PhysicalRun) {
   const snapshot = run.snapshot();
   return {
     type: 'state',
+    binding: bindingEvidence(snapshot.candidate),
     summary: Object.entries(snapshot.counts)
       .map(
         ([status, count]) =>
@@ -93,7 +95,7 @@ export function physicalLabHtml(nonce: string, run: PhysicalRun): string {
 <p>BSST-021 · Selected profile <strong>${escape(run.profile)}</strong> · Manual operator checklist</p>
 <div class="hero"><strong>This panel has not connected to or tested any device.</strong><p>Record physical pass/fail only after personally observing the board. Simulation and unavailable results never count as physical passes. No ports, firmware commands, NVS writes or network scans are performed by this panel.</p></div>
 <p><strong>Preparation:</strong> use First connection setup separately. ${escape(historicalEvidence(run.latest))} Historical build results are not linked to the board or binary.</p>
-<div class="toolbar"><button id="export" type="button">Export local report (.txt)</button><button id="reset" class="secondary" type="button">Reset checklist</button></div>
+<p id="binding">${escape(stateMessage(run).binding)}</p><div class="toolbar"><button id="link" type="button">Link verified candidate (manual)</button><button id="export" type="button">Export local report (.txt)</button><button id="reset" class="secondary" type="button">Reset checklist</button></div>
 <p id="summary" role="status">${escape(stateMessage(run).summary)}</p>
 <p>Choose an evidence note and press Record. The session is temporary until exported. Closing the panel or changing workspace discards unexported observations. No private notes or device identifiers are accepted.</p>
 <section class="grid" aria-label="Manual physical checklist">${cards(run)}</section>

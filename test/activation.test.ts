@@ -31,7 +31,11 @@ it('registers the sidebar, refresh command and folder changes for disposal', asy
     expect.any(Function),
   );
   expect(vscode.workspace.onDidChangeWorkspaceFolders).toHaveBeenCalledTimes(1);
-  expect(context.subscriptions).toHaveLength(34);
+  expect(context.subscriptions).toHaveLength(37);
+  expect(vscode.commands.registerCommand).toHaveBeenCalledWith(
+    studioIds.flashLab,
+    expect.any(Function),
+  );
   expect(vscode.commands.registerCommand).toHaveBeenCalledWith(
     studioIds.diagnosticReport,
     expect.any(Function),

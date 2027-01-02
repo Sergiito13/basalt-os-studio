@@ -11,15 +11,21 @@ type Option = vscode.QuickPickItem & { entry: FirmwareEntry };
 function option(entry: FirmwareEntry): Option {
   const source = entry.commit
     ? entry.commit +
-      (entry.source === 'dirty-or-changed'
-        ? ' (dirty/changed; not exact build provenance)'
-        : ' (clean at build boundaries)')
+      (entry.source === 'ci-declared'
+        ? ' (CI-declared; not proof of installed image)'
+        : entry.source === 'dirty-or-changed'
+          ? ' (dirty/changed; not exact build provenance)'
+          : ' (clean at build boundaries)')
     : 'commit unavailable';
   return {
     entry,
     label: 'ADV ' + entry.profile + ' · ' + entry.version,
     description:
-      'Passed · ' + entry.bytes + ' B · ' + new Date(entry.time).toISOString(),
+      (entry.status === 'candidate' ? 'CI candidate' : 'Passed') +
+      ' · ' +
+      entry.bytes +
+      ' B · ' +
+      new Date(entry.time).toISOString(),
     detail: source + ' · SHA-256 ' + entry.sha256,
   };
 }
@@ -29,6 +35,9 @@ export class FirmwareManager {
 
   commands(): vscode.Disposable[] {
     return [
+      vscode.commands.registerCommand(studioIds.importCandidate, () =>
+        this.importCandidate(),
+      ),
       vscode.commands.registerCommand(studioIds.selectFirmware, () =>
         this.open(false),
       ),
@@ -41,6 +50,37 @@ export class FirmwareManager {
     ];
   }
 
+  async importCandidate(): Promise<void> {
+    if (!vscode.workspace.isTrusted) return;
+    const folder = await selectProject();
+    if (!folder || !stillOpen(folder)) return;
+    const selected = await vscode.window.showOpenDialog({
+      canSelectFiles: false,
+      canSelectFolders: true,
+      canSelectMany: false,
+      openLabel: 'Import CI candidate folder',
+    });
+    const uri = selected?.[0];
+    if (
+      !uri ||
+      uri.scheme !== 'file' ||
+      !stillOpen(folder) ||
+      !vscode.workspace.isTrusted
+    )
+      return;
+    const result = await this.archive.importCandidate(
+      folder.uri.toString(),
+      uri.fsPath,
+    );
+    if (result === 'saved')
+      void vscode.window.showInformationMessage(
+        'CI-declared candidate verified and archived. No CI attestation, installation or flash action established.',
+      );
+    else
+      void vscode.window.showWarningMessage(
+        'Candidate was not imported: ' + result,
+      );
+  }
   async open(remove: boolean): Promise<void> {
     if (!vscode.workspace.isTrusted) return;
     const folder = await selectProject();

@@ -33,7 +33,9 @@ it('renders a script-free snapshot, escapes untrusted labels and distinguishes h
   expect(html).not.toContain('<script');
   expect(html).toContain("default-src 'none'");
   expect(html).toContain('Physical ADV: pending');
-  expect(html).toContain('Studio builds retain metrics, not binaries');
+  expect(html).toContain(
+    'Studio uses disposable build directories and retains verified archives',
+  );
   const historical = setupHtml({
     ...snapshot,
     artifact: {
