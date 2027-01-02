@@ -196,6 +196,11 @@
         "icon": "$(debug-stop)"
       },
       {
+        "command": "basaltStudio.firmware.importCandidate",
+        "title": "Import verified CI candidate",
+        "category": "BasaltOS Studio"
+      },
+      {
         "title": "Select and verify saved firmware",
         "command": "basaltStudio.firmware.select",
         "category": "BasaltOS Studio",

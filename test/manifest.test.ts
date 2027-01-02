@@ -41,6 +41,7 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
         { command: studioIds.advPinMap },
         { command: studioIds.buildFirmware },
         { command: studioIds.cancelFirmware },
+        { command: studioIds.importCandidate },
         { command: studioIds.selectFirmware },
         { command: studioIds.compareFirmware },
         { command: studioIds.espIdfInspector },

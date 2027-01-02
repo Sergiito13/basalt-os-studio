@@ -67,8 +67,14 @@ export function activate(
     archive,
   );
   const serial = new SerialMonitor(() => tree.refresh());
-  const setup = new SetupWizard(history, () => serial.status);
-  const physical = new PhysicalLab(history);
+  const setup = new SetupWizard(
+    history,
+    () => serial.status,
+    undefined,
+    undefined,
+    archive,
+  );
+  const physical = new PhysicalLab(history, undefined, undefined, archive);
   const report = new DiagnosticReportPanel(
     archive,
     history,

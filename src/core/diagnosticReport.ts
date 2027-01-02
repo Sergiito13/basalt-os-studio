@@ -6,6 +6,7 @@ import {
   validFirmware,
 } from '../build/firmwareHistory';
 import {
+  bindingEvidence,
   definitions,
   type LabSnapshot,
   observations,
@@ -78,11 +79,22 @@ const status = (value: string) =>
     ? value
     : 'N/D';
 function provenance(entry: FirmwareEntry): string {
+  if (entry.source === 'ci-declared')
+    return 'CI-declared; verified integrity only, no CI attestation or installed image proof';
   return entry.source === 'clean-at-boundaries'
     ? 'clean at build boundaries; not proof of installed image'
     : entry.source === 'dirty-or-changed'
       ? 'dirty/changed; not exact build provenance'
       : 'N/D';
+}
+function firmwareSource(entry: FirmwareEntry): string[] {
+  return [
+    entry.status === 'candidate'
+      ? 'Source: CI-declared candidate archive; integrity only.'
+      : 'Source: local firmware archive, successful build metadata only.',
+    `SDK index (declared): ${entry.sdk?.indexDigest ?? 'N/D'}`,
+    `Candidate manifest SHA-256: ${entry.candidateManifestSha256 ?? 'N/D'}`,
+  ];
 }
 function firmwareLines(input: ReportInput): string[] {
   const f = input.firmware;
@@ -95,7 +107,7 @@ function firmwareLines(input: ReportInput): string[] {
   const entry = f.entry,
     verified = f.state === 'verified';
   return [
-    'Source: local firmware archive, successful build metadata only.',
+    ...firmwareSource(entry),
     `Archived at (UTC): ${time(entry.time)}`,
     `Integrity: ${verified ? 'Verified at' : 'Invalid or unavailable at'} ${time(f.checkedAt)} (archive bytes, not installed board).`,
     `Version: ${/^[a-zA-Z0-9._+~-]{1,31}$/.test(entry.version) ? entry.version : 'N/D'}`,
@@ -213,6 +225,7 @@ function physicalLines(input: ReportInput): string[] {
       ([state, count]) =>
         `${statusLabels[state as keyof typeof statusLabels]}: ${count}`,
     ),
+    bindingEvidence(p.snapshot.candidate),
     ...rows,
   ];
 }

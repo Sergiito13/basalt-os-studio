@@ -34,7 +34,7 @@ it('keeps all checks pending until explicit choices and separates manual, simula
       expect(run.record(action.check, action.observation)).toBe(true);
   }
   expect(run.snapshot().counts).toEqual({
-    pending: 4,
+    pending: definitions.length - 4,
     'physical-pass': 1,
     'physical-fail': 1,
     simulated: 1,
@@ -47,7 +47,7 @@ it('keeps all checks pending until explicit choices and separates manual, simula
   expect(run.record('keyboard', 'invalid')).toBe(false);
   expect(run.snapshot().counts['physical-fail']).toBe(0);
   run.reset();
-  expect(run.snapshot().counts.pending).toBe(8);
+  expect(run.snapshot().counts.pending).toBe(definitions.length);
   expect(run.snapshot().counts['physical-pass']).toBe(0);
 });
 
@@ -150,4 +150,25 @@ it('writes only a new local text file explicitly selected, not devices, remote p
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+it('binds only a manual candidate association and clears pre-existing observations', () => {
+  const run = new PhysicalRun('interactive');
+  expect(run.record('wifi-scan', 'physical-pass')).toBe(true);
+  const candidate = {
+    commit: 'a'.repeat(40),
+    sha256: 'b'.repeat(64),
+    indexDigest: 'sha256:' + 'c'.repeat(64),
+    source: 'ci-declared',
+  } as const;
+  run.bind(candidate);
+  expect(run.snapshot().counts.pending).toBe(15);
+  expect(run.snapshot().candidate).toEqual(candidate);
+  expect(exportText(run)).toContain('not proof of installed image');
+  expect(
+    labAction({ type: 'linkCandidate', commit: 'arbitrary' }),
+  ).toBeUndefined();
+  expect(labAction({ type: 'linkCandidate' })).toEqual({
+    type: 'linkCandidate',
+  });
 });

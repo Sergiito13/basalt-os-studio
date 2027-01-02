@@ -27,3 +27,26 @@ The [Cardputer ADV pin map](docs/adv-pin-map.md) is an interactive reference and
 The [local recovery package manager](docs/recovery-package-manager.md) verifies complete factory firmware artifacts and exports an explicit local copy, without device access.
 
 The [ESP-IDF configuration inspector](docs/esp-idf-inspector.md) compares reviewed profile declarations with bounded observed build evidence, without changing firmware.
+
+## Physical board readiness (day 5)
+
+Studio's ESP-IDF inspector reads the declared profile including BLE and SDK pin; generated
+configuration remains N/D without actual build evidence. Studio builds use disposable
+result directories. Build Center reports exit status separately from archive preservation;
+First connection setup shows verified saved firmware for the selected profile, not a stale
+fixed build directory (an optional legacy file is reported separately).
+
+Select **Import verified CI candidate** with an extracted local folder from the
+reviewed ADV candidate workflow. Expected files: manifest.json, bootloader.bin,
+partition-table.bin, application.bin and BMI270-config-LICENSE.txt. Studio verifies
+the fixed ESP32-S3 layout, image integrity, individual SHA-256 values, exact SDK 5.5.7
+index/platform digests and accompanying license. The declared checkout commit is not
+a digital signature or proof of a green CI run. A candidate is not a successful local
+build, and it is not the installed board. No download, flash, erase or device query occurs.
+
+The physical lab can manually link a verified candidate to a fresh HW-011 checklist.
+Binding resets observations; unbound observations do not certify a candidate binary.
+Wi-Fi scan/join, BLE passive scan, BMI270, clock, safe standby and disposable-card
+write/read/delete are explicit manual checks. No hardware evidence is available until
+operators perform the authorized tests on the actual board. The shared BSF contract
+fixture is a simulator transport test, not a hardware test.

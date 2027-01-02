@@ -1,6 +1,9 @@
 export const physicalLabScript = `
 const vscode = acquireVsCodeApi();
 const checks = [...document.querySelectorAll('[data-check]')];
+const binding = document.getElementById('binding');
+const link = document.getElementById('link');
+link?.addEventListener('click', () => vscode.postMessage({type:'linkCandidate'}));
 const summary = document.getElementById('summary');
 const reset = document.getElementById('reset');
 const exportButton = document.getElementById('export');
@@ -14,6 +17,7 @@ exportButton.addEventListener('click', () => vscode.postMessage({type:'export'})
 window.addEventListener('message', ({data}) => {
   if (!data || data.type !== 'state') return;
   summary.textContent = data.summary;
+  if(binding) binding.textContent = data.binding;
   for (const card of checks) {
     const row = data.rows.find(item => item.check === card.dataset.check);
     if (!row) continue;

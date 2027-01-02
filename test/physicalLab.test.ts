@@ -48,7 +48,7 @@ it('opens an interactive trusted panel only explicitly; records valid choices an
     const panel = createdPanels[0];
     if (!panel) throw new Error('Expected physical lab panel');
     expect(panel.webview.html).toContain('Physical validation');
-    expect(panel.webview.html).toContain('Pending: 8');
+    expect(panel.webview.html).toContain('Pending: 15');
     expect(panel.webview.html).toContain('Simulation only: 0');
     expect(panel.webview.html).toContain(
       "default-src 'none'; script-src 'nonce-",
@@ -70,7 +70,7 @@ it('opens an interactive trusted panel only explicitly; records valid choices an
     await vi.waitFor(() =>
       expect(
         JSON.stringify(panel.webview.postMessage.mock.calls.at(-1)),
-      ).toContain('Pending: 8'),
+      ).toContain('Pending: 15'),
     );
     panel.message({
       type: 'record',
@@ -112,7 +112,7 @@ it('opens an interactive trusted panel only explicitly; records valid choices an
     lab.workspaceChanged();
     expect(panel.dispose).toHaveBeenCalled();
     await lab.open();
-    expect(createdPanels[1]?.webview.html).toContain('Pending: 8');
+    expect(createdPanels[1]?.webview.html).toContain('Pending: 15');
   } finally {
     lab.dispose();
     await rm(root, { recursive: true, force: true });
@@ -159,7 +159,7 @@ it('requires confirmed reset, ignores stale/remote exports and rejects closed wo
     await vi.waitFor(() =>
       expect(
         JSON.stringify(panel.webview.postMessage.mock.calls.at(-1)),
-      ).toContain('Pending: 8'),
+      ).toContain('Pending: 15'),
     );
     vi.mocked(vscode.window.showSaveDialog).mockResolvedValueOnce(
       vscode.Uri.parse('remote:/report.txt'),

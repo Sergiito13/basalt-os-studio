@@ -29,7 +29,7 @@ function artifactRow(artifact: Artifact): string {
     artifact.state === 'missing'
       ? 'No regular file at ' +
           artifactParts.join('/') +
-          '. Studio builds retain metrics, not binaries.'
+          '. This is only the optional legacy path. Studio uses disposable build directories and retains verified archives when available.'
       : 'Unsafe, unreadable, empty or oversized artifact. Do not use it.',
   );
 }
@@ -85,7 +85,7 @@ export function setupHtml(data: Preflight): string {
 ${row('BasaltOS checkout', 'Recognized', 'Trusted local project selected.')}
 ${row('ADV workflow', data.workflow ? 'Present' : 'Unavailable', 'Expected offline build script and firmware CMake project.')}
 ${data.tools.map(({ name, state, detail }) => row(name, state, detail)).join('')}
-</ul><h2>2. Firmware evidence</h2><ul>${artifactRow(data.artifact)}${historyRow(data.latest)}</ul>
+</ul><h2>2. Firmware evidence</h2><ul>${data.savedFirmware ? row('Archived firmware', data.savedFirmware.complete ? 'Complete verified package' : 'Application only', data.savedFirmware.entry.status + ' | ' + data.savedFirmware.entry.source + ' | SHA-256 ' + data.savedFirmware.entry.sha256 + '; not proof of installed board.') : row('Archived firmware', 'N/D', 'No verified saved archive for selected profile.')}${artifactRow(data.artifact)}${historyRow(data.latest)}</ul>
 <p>Don't treat a checksum as authenticity. Only a separate, reviewed build/source/profile record can establish provenance. Signed or extended image formats are not validated here.</p>
 <h2>3. First device checklist</h2><ol>
 <li>Resolve any missing local tools. Run Configure desktop simulator, Build host targets and Run host tests explicitly.</li>

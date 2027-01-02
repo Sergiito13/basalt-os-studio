@@ -8,6 +8,7 @@ export const studioIds = {
   buildBridge: 'basaltStudio.simulator.buildBridge',
   buildFirmware: 'basaltStudio.firmware.build',
   cancelFirmware: 'basaltStudio.firmware.cancel',
+  importCandidate: 'basaltStudio.firmware.importCandidate',
   selectFirmware: 'basaltStudio.firmware.select',
   compareFirmware: 'basaltStudio.firmware.compare',
   espIdfInspector: 'basaltStudio.firmware.espIdfInspector',
