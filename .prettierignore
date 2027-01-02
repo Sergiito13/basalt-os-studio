@@ -3,3 +3,4 @@ coverage
 .vscode-test
 package-lock.json
 report
+protocol/bsm1-contract.json
