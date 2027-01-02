@@ -296,3 +296,48 @@ it('archives only a successful verified application before the temporary result 
   expect((await archive.list(project)).entries).toHaveLength(1);
   expect(observe).toHaveBeenCalledTimes(3);
 });
+
+it('retains the build reservation when cancelling a launching task and termination throws', async () => {
+  center.dispose();
+  const planner = vi.fn<typeof planBuild>().mockResolvedValue({
+    kind: 'ready',
+    command: 'docker',
+    args: [],
+    cwd: root,
+    label: 'fixture',
+  });
+  center = new BuildCenter(
+    vi.fn(),
+    () => false,
+    planner,
+    () => Promise.resolve('smoke'),
+  );
+  let deliver: (value: vscode.TaskExecution) => void = () => {};
+  vi.mocked(vscode.tasks.executeTask).mockImplementation((task) => {
+    execution = {
+      task,
+      terminate: vi.fn(() => {
+        throw new Error('fixture termination failure');
+      }),
+    };
+    return new Promise((resolve) => {
+      deliver = resolve;
+    });
+  });
+  const starting = center.firmware();
+  await vi.waitFor(() =>
+    expect(vscode.tasks.executeTask).toHaveBeenCalledTimes(1),
+  );
+  await center.cancelFirmware();
+  if (!execution) throw new Error('Expected task');
+  deliver(execution);
+  await starting;
+  expect(center.records()[0]?.status).toBe('running');
+  await center.host('hostBuild');
+  expect(vscode.tasks.executeTask).toHaveBeenCalledTimes(1);
+  vi.mocked(vscode.tasks.onDidEndTaskProcess).mock.calls.at(-1)?.[0]({
+    execution,
+    exitCode: 1,
+  });
+  await vi.waitFor(() => expect(center.records()[0]?.status).toBe('cancelled'));
+});

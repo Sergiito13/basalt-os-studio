@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { realpath } from 'node:fs/promises';
+
 import * as vscode from 'vscode';
 
 import { buildTaskType } from '../core/buildTypes';
@@ -67,37 +70,52 @@ function explainUnavailable(
 }
 
 const taskType = 'basaltStudioSimulator';
-const pending = new Set<string>();
+const pending = new Map<string, symbol>();
 
-export function busy(folder: vscode.WorkspaceFolder): boolean {
-  return (
-    pending.has(folder.uri.toString()) ||
+export type ProjectReservation = {
+  key: string;
+  matches(path: string): boolean;
+  release(): void;
+};
+
+function canonicalKey(path: string): string {
+  return process.platform === 'win32' ? path.toLowerCase() : path;
+}
+
+/** A unique ownership token remains held until the owner observes completion. */
+export async function reserveProject(
+  folder: vscode.WorkspaceFolder,
+): Promise<ProjectReservation | undefined> {
+  if (!stillOpen(folder) || folder.uri.scheme !== 'file') return undefined;
+  let key: string;
+  try {
+    const path = await realpath(folder.uri.fsPath);
+    key = canonicalKey(path);
+  } catch {
+    return undefined;
+  }
+  if (
+    !stillOpen(folder) ||
+    pending.has(key) ||
     vscode.tasks.taskExecutions.some(
       ({ task }) =>
         (task.definition.type === taskType ||
           task.definition.type === buildTaskType) &&
-        task.definition.project === folder.uri.toString(),
+        (task.definition.projectKey === key ||
+          task.definition.project === folder.uri.toString()),
     )
-  );
+  )
+    return undefined;
+  const owner = Symbol('project reservation');
+  pending.set(key, owner);
+  return {
+    key,
+    matches: (path) => canonicalKey(path) === key,
+    release: () => {
+      if (pending.get(key) === owner) pending.delete(key);
+    },
+  };
 }
-
-export function reserveProject(folder: vscode.WorkspaceFolder): boolean {
-  if (busy(folder)) return false;
-  pending.add(folder.uri.toString());
-  return true;
-}
-
-export function releaseProject(folder: vscode.WorkspaceFolder): void {
-  pending.delete(folder.uri.toString());
-}
-
-function projectBusy(
-  folder: vscode.WorkspaceFolder,
-  previewActive: (folder: vscode.WorkspaceFolder) => boolean,
-): boolean {
-  return busy(folder) || previewActive(folder);
-}
-
 export async function perform(
   operation: SimulatorOperation,
   previewActive: (folder: vscode.WorkspaceFolder) => boolean = () => false,
@@ -105,38 +123,85 @@ export async function perform(
   if (!vscode.workspace.isTrusted) return;
   const folder = await selectProject();
   if (!folder || !stillOpen(folder) || !(await recognized(folder))) return;
-  const plan = await planSimulator(
-    folder.uri.fsPath,
-    process.platform,
-    operation,
-  );
-  if (!stillOpen(folder)) return;
-  if (plan.kind !== 'ready') {
-    void vscode.window.showWarningMessage(explainUnavailable(plan));
-    return;
-  }
-  if (projectBusy(folder, previewActive)) {
+  if (previewActive(folder)) {
     void vscode.window.showWarningMessage(
       'A BasaltOS Studio simulator task is already running for this project.',
     );
     return;
   }
-  const task = new vscode.Task(
-    { type: taskType, project: folder.uri.toString(), operation },
-    folder,
-    plan.label,
-    'BasaltOS Studio',
-    new vscode.ProcessExecution(plan.command, plan.args, { cwd: plan.cwd }),
-  );
-  pending.add(folder.uri.toString());
+  const lease = await reserveProject(folder);
+  if (!lease) {
+    void vscode.window.showWarningMessage(
+      'A BasaltOS Studio simulator task is already running for this project.',
+    );
+    return;
+  }
   try {
+    await runReserved(folder, operation, lease);
+  } catch {
+    lease.release();
+    void vscode.window.showErrorMessage(
+      'Could not prepare the local simulator task.',
+    );
+  }
+}
+
+async function runReserved(
+  folder: vscode.WorkspaceFolder,
+  operation: SimulatorOperation,
+  lease: ProjectReservation,
+): Promise<void> {
+  const plan = await planSimulator(
+    folder.uri.fsPath,
+    process.platform,
+    operation,
+  );
+  if (!stillOpen(folder) || plan.kind !== 'ready' || !lease.matches(plan.cwd)) {
+    lease.release();
+    if (plan.kind !== 'ready')
+      void vscode.window.showWarningMessage(explainUnavailable(plan));
+    return;
+  }
+  await executeReserved(folder, operation, lease, plan);
+}
+async function executeReserved(
+  folder: vscode.WorkspaceFolder,
+  operation: SimulatorOperation,
+  lease: ProjectReservation,
+  plan: Extract<SimulatorPlan, { kind: 'ready' }>,
+): Promise<void> {
+  const run = randomUUID();
+  let listener: vscode.Disposable | undefined;
+  try {
+    const task = new vscode.Task(
+      {
+        type: taskType,
+        project: folder.uri.toString(),
+        projectKey: lease.key,
+        operation,
+        run,
+      },
+      folder,
+      plan.label,
+      'BasaltOS Studio',
+      new vscode.ProcessExecution(plan.command, plan.args, { cwd: plan.cwd }),
+    );
+    listener = vscode.tasks.onDidEndTask(({ execution }) => {
+      if (
+        execution.task.definition.type === taskType &&
+        execution.task.definition.run === run
+      ) {
+        listener?.dispose();
+        lease.release();
+      }
+    });
     await vscode.tasks.executeTask(task);
   } catch {
+    lease.release();
+    listener?.dispose();
     void vscode.window.showErrorMessage(
       'Could not start the simulator task. Check CMake and Ninja on PATH and the local build.',
     );
-  } finally {
-    pending.delete(folder.uri.toString());
   }
 }
 

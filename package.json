@@ -279,7 +279,8 @@
         "type": "basaltStudioSimulator",
         "required": [
           "project",
-          "operation"
+          "operation",
+          "run"
         ],
         "properties": {
           "project": {
@@ -295,6 +296,14 @@
               "buildBridge"
             ],
             "description": "Explicit simulator operation"
+          },
+          "run": {
+            "type": "string",
+            "description": "Per-run identifier"
+          },
+          "projectKey": {
+            "type": "string",
+            "description": "Canonical local project identifier"
           }
         },
         "when": "processExecutionSupported"
@@ -325,6 +334,10 @@
           "run": {
             "type": "string",
             "description": "Per-run identifier"
+          },
+          "projectKey": {
+            "type": "string",
+            "description": "Canonical local project identifier"
           }
         },
         "when": "processExecutionSupported"

@@ -13,8 +13,8 @@ import {
 } from '../core/buildTypes';
 import { studioIds } from '../core/studioIds';
 import {
+  type ProjectReservation,
   recognized,
-  releaseProject,
   reserveProject,
   selectProject,
   stillOpen,
@@ -37,6 +37,7 @@ type Run = {
   id: string;
   folder: vscode.WorkspaceFolder;
   operation: BuildOperation;
+  lease: ProjectReservation;
   result?: string;
   execution?: vscode.TaskExecution;
   cancelled?: boolean;
@@ -135,7 +136,7 @@ export class BuildCenter implements vscode.Disposable {
       )
         continue;
       run.cancelled = true;
-      run.execution?.terminate();
+      this.requestTermination(run);
     }
   }
 
@@ -151,6 +152,19 @@ export class BuildCenter implements vscode.Disposable {
     if (choice?.title !== 'Clear' || !stillOpen(folder)) return;
     this.history.clear(folder.uri.toString());
     this.refresh();
+  }
+
+  private requestTermination(run: Run): void {
+    if (!run.execution) return;
+    try {
+      run.execution.terminate();
+    } catch {
+      // A cancellation request is not an exit confirmation. Keep the reservation.
+      if (!this.disposed)
+        void vscode.window.showWarningMessage(
+          'Could not confirm termination of the local Studio task. The project remains reserved until the task ends.',
+        );
+    }
   }
 
   private find(execution: vscode.TaskExecution): Run | undefined {
@@ -195,18 +209,28 @@ export class BuildCenter implements vscode.Disposable {
   private cancelled(run: Run): boolean {
     return run.cancelled === true || !this.stillAllowed(run.folder);
   }
+  private async acquire(
+    folder: vscode.WorkspaceFolder,
+  ): Promise<ProjectReservation | undefined> {
+    if (!stillOpen(folder) || !(await recognized(folder))) return undefined;
+    const lease = this.stillAllowed(folder)
+      ? await reserveProject(folder)
+      : undefined;
+    if (lease && this.stillAllowed(folder)) return lease;
+    lease?.release();
+    void vscode.window.showWarningMessage(
+      'Stop the current Studio task or embedded simulator before building or testing.',
+    );
+    return undefined;
+  }
+
   private async start(
     folder: vscode.WorkspaceFolder,
     operation: BuildOperation,
   ): Promise<void> {
-    if (!stillOpen(folder) || !(await recognized(folder))) return;
-    if (!this.stillAllowed(folder) || !reserveProject(folder)) {
-      void vscode.window.showWarningMessage(
-        'Stop the current Studio task or embedded simulator before building or testing.',
-      );
-      return;
-    }
-    const run: Run = { id: randomUUID(), folder, operation };
+    const lease = await this.acquire(folder);
+    if (!lease) return;
+    const run: Run = { id: randomUUID(), folder, operation, lease };
     this.runs.set(run.id, run);
     this.record(run, 'running');
     try {
@@ -226,7 +250,7 @@ export class BuildCenter implements vscode.Disposable {
         return;
       }
       if (plan.result) run.result = plan.result;
-      if (this.cancelled(run)) {
+      if (this.cancelled(run) || !lease.matches(plan.cwd)) {
         await this.finish(run, 'cancelled');
         return;
       }
@@ -261,6 +285,7 @@ export class BuildCenter implements vscode.Disposable {
       {
         type: buildTaskType,
         project: run.folder.uri.toString(),
+        projectKey: run.lease.key,
         operation: run.operation,
         run: run.id,
       },
@@ -275,7 +300,8 @@ export class BuildCenter implements vscode.Disposable {
     const execution = await vscode.tasks.executeTask(task);
     if (!this.runs.has(run.id)) return;
     run.execution = execution;
-    if (run.cancelled || !this.stillAllowed(run.folder)) execution.terminate();
+    if (run.cancelled || !this.stillAllowed(run.folder))
+      this.requestTermination(run);
   }
 
   private async firmwareDetails(folder: string, exitCode: number) {
@@ -363,7 +389,7 @@ export class BuildCenter implements vscode.Disposable {
             );
         }
       }
-      releaseProject(run.folder);
+      run.lease.release();
       if (this.disposed && this.runs.size === 0) this.closeListeners();
     }
   }
@@ -377,7 +403,7 @@ export class BuildCenter implements vscode.Disposable {
     for (const [key, result] of this.results)
       if (!projects.has(result.project)) this.results.delete(key);
     for (const run of this.runs.values())
-      if (!stillOpen(run.folder)) run.execution?.terminate();
+      if (!stillOpen(run.folder)) this.requestTermination(run);
     this.refresh();
   }
 
@@ -389,7 +415,7 @@ export class BuildCenter implements vscode.Disposable {
     this.disposed = true;
     this.results.clear();
     // Only terminate tasks started by this center. Their end event performs result cleanup.
-    for (const run of this.runs.values()) run.execution?.terminate();
+    for (const run of this.runs.values()) this.requestTermination(run);
     if (!this.runs.size) this.closeListeners();
   }
 }

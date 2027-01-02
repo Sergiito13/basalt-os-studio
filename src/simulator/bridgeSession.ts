@@ -64,6 +64,7 @@ export function spawnBridge(
 export class BridgeSession {
   private child: ChildProcessWithoutNullStreams | undefined;
   private closed: Promise<void> = Promise.resolve();
+  private termination: Promise<void> | undefined;
   private reader = new FrameReader();
   private timer: ReturnType<typeof setInterval> | undefined;
   private deadline: ReturnType<typeof setTimeout> | undefined;
@@ -95,9 +96,13 @@ export class BridgeSession {
   get active(): boolean {
     return this.child !== undefined;
   }
+  whenClosed(): Promise<void> {
+    return this.closed;
+  }
   setVisible(visible: boolean): void {
     this.visible = visible;
     if (!visible) {
+      this.queue.length = 0;
       this.cancelNavigation();
       this.standby.cancel();
       this.storageFile.cancel();
@@ -119,6 +124,7 @@ export class BridgeSession {
       ((mode === 'standby' || mode === 'storageExercise') && !this.visible)
     )
       return;
+    this.termination = undefined;
     this.reader = new FrameReader();
     this.replay = new TestReplay();
     this.suite = new RegressionSuite();
@@ -139,7 +145,6 @@ export class BridgeSession {
       return;
     }
     this.child = child;
-    this.change('starting');
     this.closed = new Promise((resolve) => {
       child.once('close', (code) => {
         if (this.current !== 'stopping') {
@@ -156,10 +161,16 @@ export class BridgeSession {
         resolve();
       });
     });
-    child.on('error', () => this.fail());
-    child.stdin.on('error', () => this.fail());
+    const failed = () => {
+      if (this.child === child) this.fail();
+    };
+    child.on('error', failed);
+    child.stdin.on('error', failed);
     child.stderr.resume(); // Deliberately discard external output; never surface paths or logs.
-    child.stdout.on('data', (data: Buffer) => this.receive(data));
+    child.stdout.on('data', (data: Buffer) => {
+      if (this.child === child) this.receive(data);
+    });
+    this.change('starting');
     this.waitFrame();
     this.timer = setInterval(
       () => {
@@ -346,9 +357,8 @@ export class BridgeSession {
       this.cancelNavigation();
       this.change('stopping');
       this.clear();
-      this.child.kill();
     }
-    return this.closed;
+    return this.terminate();
   }
 
   private clear(): void {
@@ -370,7 +380,44 @@ export class BridgeSession {
     this.cancelReplay();
     this.change('error');
     this.clear();
-    this.child.kill();
+    void this.terminate();
+  }
+
+  /** Stop only our child, with at most one force attempt. A timeout does not imply exit. */
+  private terminate(): Promise<void> {
+    if (this.termination) return this.termination;
+    const child = this.child;
+    if (!child) return this.closed;
+    const signal = (name: NodeJS.Signals) => {
+      if (
+        this.child !== child ||
+        child.exitCode !== null ||
+        child.signalCode !== null
+      )
+        return;
+      try {
+        child.kill(name);
+      } catch {
+        /* Wait for the actual close event. */
+      }
+    };
+    this.termination = new Promise((resolve) => {
+      let final: ReturnType<typeof setTimeout> | undefined;
+      const grace = setTimeout(() => {
+        signal('SIGKILL');
+        final = setTimeout(() => {
+          if (this.child === child) this.change('error');
+          resolve();
+        }, 2000);
+      }, 3000);
+      void this.closed.then(() => {
+        clearTimeout(grace);
+        clearTimeout(final);
+        resolve();
+      });
+      signal('SIGTERM');
+    });
+    return this.termination;
   }
 
   private waitFrame(): void {
@@ -447,7 +494,7 @@ export class BridgeSession {
   }
 
   private drain(): void {
-    if (this.awaiting || this.current !== 'running') return;
+    if (!this.visible || this.awaiting || this.current !== 'running') return;
     const next = this.queue.shift();
     if (next !== undefined) this.request(next);
   }

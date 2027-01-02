@@ -1,11 +1,11 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as vscode from 'vscode';
 
-import { perform } from '../src/simulator/simulatorCommands';
+import { perform, reserveProject } from '../src/simulator/simulatorCommands';
 
 vi.mock('vscode', async () => (await import('./support/api.js')).editorApi());
 
@@ -125,4 +125,45 @@ it('prevents a second Studio task for the same project', async () => {
   expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(
     expect.stringContaining('already running'),
   );
+});
+
+it('keeps task ownership after executeTask returns until its matching end event', async () => {
+  await perform('buildBridge');
+  const task = vi.mocked(vscode.tasks.executeTask).mock.calls[0]?.[0];
+  if (!task) throw new Error('No fixture task');
+  await perform('configure');
+  expect(vscode.tasks.executeTask).toHaveBeenCalledTimes(1);
+  const notify = vi.mocked(vscode.tasks.onDidEndTask).mock.calls[0]?.[0];
+  notify?.({
+    execution: {
+      task: { ...task, definition: { ...task.definition, run: 'not-ours' } },
+      terminate: vi.fn(),
+    },
+  });
+  await perform('configure');
+  expect(vscode.tasks.executeTask).toHaveBeenCalledTimes(1);
+  notify?.({ execution: { task, terminate: vi.fn() } });
+  await perform('configure');
+  expect(vscode.tasks.executeTask).toHaveBeenCalledTimes(2);
+});
+
+it('makes canonical aliases mutually exclusive and never releases a newer ownership token', async () => {
+  const alias = join(root, 'alias');
+  await symlink(root, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const folder = { name: 'fixture', uri: vscode.Uri.file(root), index: 0 };
+  const other = { name: 'alias', uri: vscode.Uri.file(alias), index: 1 };
+  vi.spyOn(vscode.workspace, 'workspaceFolders', 'get').mockReturnValue([
+    folder,
+    other,
+  ]);
+  const lease = await reserveProject(folder);
+  expect(lease).toBeDefined();
+  expect(await reserveProject(other)).toBeUndefined();
+  lease?.release();
+  const next = await reserveProject(other);
+  expect(next).toBeDefined();
+  lease?.release();
+  expect(await reserveProject(folder)).toBeUndefined();
+  next?.release();
+  (await reserveProject(folder))?.release();
 });
