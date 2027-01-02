@@ -44,6 +44,7 @@ const startModes = {
   startEnergy: 'energy',
   startStandby: 'standby',
   startStorage: 'storage',
+  startStorageFile: 'storageExercise',
   startPerformance: 'performance',
   startCapabilities: 'capabilities',
   startRecoveryInterrupted: 'recoveryInterrupted',
@@ -212,7 +213,10 @@ export class SimulatorPreview implements vscode.Disposable {
       this.energyTimeline.observe(diagnostics.energy);
   }
   private shouldPostDiagnostics(visible: boolean, posting: boolean): boolean {
-    return visible && (!posting || this.mode === 'standby');
+    return (
+      visible &&
+      (!posting || this.mode === 'standby' || this.mode === 'storageExercise')
+    );
   }
   private sendPerformance(): void {
     void this.panel?.webview.postMessage({
@@ -233,6 +237,9 @@ export class SimulatorPreview implements vscode.Disposable {
       snapshot: this.diagnostics,
       timeline: this.energyTimeline.events,
       standby: this.session?.standbySnapshot,
+      ...(this.mode === 'storageExercise' && this.session
+        ? { storageFile: this.session.storageFileSnapshot }
+        : {}),
       replay: this.session?.replaySnapshot,
       suite: this.session?.suiteSnapshot,
       suiteComparison: this.suiteComparison.snapshot,
@@ -299,7 +306,10 @@ export class SimulatorPreview implements vscode.Disposable {
   }
 
   private canStartMode(mode: BridgeMode): boolean {
-    return mode !== 'standby' || this.panel?.visible === true;
+    return (
+      (mode !== 'standby' && mode !== 'storageExercise') ||
+      this.panel?.visible === true
+    );
   }
   private canStart(
     session: BridgeSession | undefined,
@@ -410,7 +420,8 @@ export class SimulatorPreview implements vscode.Disposable {
       const allowed = this.visualRegression.allowed;
       this.visualRegression.input(code);
       session.key(code);
-      if (this.mode === 'standby') this.sendDiagnostics();
+      if (this.mode === 'standby' || this.mode === 'storageExercise')
+        this.sendDiagnostics();
       if (allowed !== this.visualRegression.allowed) this.sendVisual();
     }
   }
@@ -590,6 +601,11 @@ export class SimulatorPreview implements vscode.Disposable {
     session: BridgeSession,
     action: PreviewAction,
   ): Promise<void> {
+    if (action.type === 'cancelStorageFile') {
+      session.cancelStorageFile();
+      this.sendDiagnostics();
+      return;
+    }
     if (action.type === 'cancelStandby') {
       session.cancelStandby();
       this.sendDiagnostics();

@@ -93,6 +93,10 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     energyTimeline = { textContent: '' },
     wakeMs = { textContent: '' };
   const storageStart = button({ action: 'startStorage' });
+  const storageFileStart = button({ action: 'startStorageFile' }),
+    storageFileCancel = button({ action: 'cancelStorageFile' });
+  const storageFileStatus = { textContent: '' },
+    storageFileTimeline = { textContent: '' };
   const recoveryStart = button({ action: 'startRecoveryInterrupted' });
   const perfStart = button({ action: 'startPerformance' });
   const perfStatus = { textContent: '' },
@@ -131,6 +135,8 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
       standbyStart,
       standbyCancel,
       storageStart,
+      storageFileStart,
+      storageFileCancel,
       recoveryStart,
       capabilityStart,
       perfStart,
@@ -212,6 +218,8 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
     ['standby-status', standbyStatus],
     ['standby-timeline', standbyTimeline],
     ['storage-status', storageStatus],
+    ['storage-file-status', storageFileStatus],
+    ['storage-file-timeline', storageFileTimeline],
     ['storage-total', storageTotal],
     ['storage-used', storageUsed],
     ['energy-battery', energyBattery],
@@ -697,6 +705,40 @@ it('decodes genuine RGB565 color layout and sends only UI key/actions', () => {
   expect(messages).toHaveBeenLastCalledWith({ type: 'storage', code: 150 });
   trigger(storageOK, 'click');
   expect(messages).toHaveBeenLastCalledWith({ type: 'key', code: 13 });
+  emit({ type: 'status', status: 'stopped' });
+  expect(storageFileStart.disabled).toBe(false);
+  trigger(storageFileStart, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'startStorageFile' });
+  emit({ type: 'status', status: 'running' });
+  emit({
+    type: 'diagnostics',
+    snapshot: { ...snapshot, bootStep: 0, storage },
+    storageFile: {
+      status: 'running',
+      acknowledged: 25,
+      total: 201,
+      usedDelta: 6,
+      observations: [{ id: 'savedSpace', ack: 25 }],
+    },
+  });
+  expect(storageFileStatus.textContent).toContain('25 / 201');
+  expect(storageFileStatus.textContent).toContain('+6 B');
+  expect(storageFileTimeline.textContent).toContain('ACK 25');
+  expect(storageFileCancel.disabled).toBe(false);
+  expect(storageCapacity.disabled).toBe(true);
+  expect(storageOK.disabled).toBe(true);
+  trigger(storageFileCancel, 'click');
+  expect(messages).toHaveBeenLastCalledWith({ type: 'cancelStorageFile' });
+  emit({
+    type: 'diagnostics',
+    storageFile: {
+      status: 'cancelled',
+      acknowledged: 25,
+      total: 201,
+      observations: [],
+    },
+  });
+  expect(storageFileCancel.disabled).toBe(true);
   emit({
     type: 'diagnostics',
     snapshot: {

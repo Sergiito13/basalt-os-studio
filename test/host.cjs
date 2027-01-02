@@ -157,6 +157,60 @@ async function verifyStorageBridge(BridgeSession, plan) {
   );
 }
 
+function assertFileWorkflow(result, latest) {
+  assert.equal(result.status, 'passed', JSON.stringify(result));
+  assert.equal(result.acknowledged, 186);
+  assert.equal(result.usedDelta, 6);
+  assert.equal(result.observations.length, 10);
+  assert.equal(latest?.storage?.active, true);
+  assert.equal(latest?.storage?.metadataFault, false);
+  assert.equal(latest?.storage?.readFault, false);
+}
+
+async function verifyStorageFileBridge(BridgeSession, plan) {
+  let latest;
+  const session = new BridgeSession(
+    () => {},
+    (_, diagnostics) => {
+      latest = diagnostics;
+    },
+  );
+  try {
+    session.start(plan.command, plan.cwd, 'storageExercise');
+    const deadline = Date.now() + 30000;
+    while (
+      session.storageFileSnapshot.status === 'running' &&
+      Date.now() < deadline
+    )
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    const result = session.storageFileSnapshot;
+    assertFileWorkflow(result, latest);
+    console.log(
+      'Genuine BSF5 file workflow: ' +
+        result.acknowledged +
+        ' ACKs, ' +
+        result.observations.length +
+        ' checkpoints, +' +
+        result.usedDelta +
+        ' B; observed preservation and read recovery.',
+    );
+    await session.stop();
+    session.start(plan.command, plan.cwd, 'storageExercise');
+    const cancelDeadline = Date.now() + 5000;
+    while (
+      session.storageFileSnapshot.acknowledged === 0 &&
+      Date.now() < cancelDeadline
+    )
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.ok(session.storageFileSnapshot.acknowledged > 0);
+    session.cancelStorageFile();
+    assert.equal(session.storageFileSnapshot.status, 'cancelled');
+    console.log('Genuine BSF5 file workflow cancellation confirmed.');
+  } finally {
+    await session.stop();
+  }
+}
+
 async function verifyRecoveryBridge(BridgeSession, plan) {
   for (const [mode, expected] of [
     ['recoveryInterrupted', 29],
@@ -310,6 +364,7 @@ async function verifyOptionalLabs(BridgeSession, plan) {
     ['BSST_ENERGY_HOST', verifyEnergyBridge],
     ['BSST_STANDBY_HOST', verifyStandbyBridge],
     ['BSST_STORAGE_HOST', verifyStorageBridge],
+    ['BSST_STORAGE_FILE_HOST', verifyStorageFileBridge],
     ['BSST_RECOVERY_HOST', verifyRecoveryBridge],
     ['BSST_CAPABILITIES_HOST', verifyCapabilitiesBridge],
     ['BSST_PERFORMANCE_HOST', verifyPerformanceBridge],

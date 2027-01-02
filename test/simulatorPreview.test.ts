@@ -54,6 +54,9 @@ it('renders an ADV canvas, nonce-bound script and controls without outside resou
   expect(html).toContain('data-action="startEnergy"');
   expect(html).toContain('data-action="startStorage"');
   expect(html).toContain('microSD laboratory (SIM)');
+  expect(html).toContain('data-action="startStorageFile"');
+  expect(html).toContain('data-action="cancelStorageFile"');
+  expect(html).toContain('storage-file-timeline');
   expect(html).toMatch(/temperature: N\/D/);
 });
 

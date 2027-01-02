@@ -170,6 +170,7 @@ function simulationLines(input: ReportInput): string[] {
     'hardware',
     'energy',
     'storage',
+    'storageExercise',
     'capabilities',
     'performance',
     'recoveryInterrupted',

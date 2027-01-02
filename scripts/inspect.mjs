@@ -83,6 +83,7 @@ const required = [
   'extension/dist/simulator/standbyRun.js',
   'extension/dist/simulator/performance.js',
   'extension/dist/simulator/storage.js',
+  'extension/dist/simulator/storageFileRun.js',
   'extension/dist/simulator/bridgeSession.js',
   'extension/dist/simulator/testReplay.js',
   'extension/dist/simulator/regressionSuite.js',

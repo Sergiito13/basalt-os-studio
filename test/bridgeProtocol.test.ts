@@ -46,6 +46,8 @@ it('validates message shapes and only accepts enumerated input', () => {
     'startCapabilities',
     'startStandby',
     'cancelStandby',
+    'startStorageFile',
+    'cancelStorageFile',
     'visualBaseline',
     'visualCurrent',
     'visualClear',

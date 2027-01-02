@@ -52,6 +52,8 @@ const controlActions = [
   'startStandby',
   'cancelStandby',
   'startStorage',
+  'startStorageFile',
+  'cancelStorageFile',
   'startCapabilities',
   'startPerformance',
   'startRecoveryInterrupted',

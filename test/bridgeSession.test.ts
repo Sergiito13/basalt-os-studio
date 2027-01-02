@@ -605,3 +605,65 @@ it('cancels the standby bank without forwarding manual input, ignores late ACK, 
     await invalid.stop();
   }
 });
+
+it('storage file exercise requires a BSF5 process; manual, fault and hidden inputs stop the fresh isolated route', async () => {
+  const script = [
+    'let boot=1;',
+    'const send=(code)=>{const meta=Buffer.alloc(168);meta[0]=boot;const card=Buffer.alloc(20);card[0]=1;card[1]=1;process.stdout.write(Buffer.concat([Buffer.from([66,83,70,53,240,0,135,0]),Buffer.alloc(64800,code),meta,card]))};',
+    "send(0);process.stdin.on('data',d=>{for(const b of d){if(b===1)boot=0;send(b)}});",
+  ].join('');
+  const frames = vi.fn();
+  const runner = vi.fn(launch(script));
+  const session = new BridgeSession(vi.fn(), frames, runner);
+  try {
+    session.setVisible(false);
+    session.start('unused', 'unused', 'storageExercise');
+    expect(runner).not.toHaveBeenCalled();
+    session.setVisible(true);
+    session.start('unused', 'unused', 'storageExercise');
+    await vi.waitFor(() =>
+      expect(session.storageFileSnapshot.acknowledged).toBeGreaterThan(0),
+    );
+    session.storage(151);
+    session.diagnostic(135);
+    session.key(90);
+    expect(session.storageFileSnapshot.status).toBe('cancelled');
+    const count = session.storageFileSnapshot.acknowledged;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(session.storageFileSnapshot.acknowledged).toBe(count);
+    for (const code of [151, 135, 90])
+      expect(frames).not.toHaveBeenCalledWith(
+        Buffer.alloc(64800, code).toString('base64'),
+        expect.anything(),
+      );
+    await session.stop();
+    session.start('unused', 'unused', 'storageExercise');
+    await vi.waitFor(() =>
+      expect(session.storageFileSnapshot.acknowledged).toBeGreaterThan(0),
+    );
+    session.setVisible(false);
+    expect(session.storageFileSnapshot.status).toBe('cancelled');
+    await session.stop();
+    session.setVisible(true);
+    session.start('unused', 'unused', 'storageExercise');
+    await vi.waitFor(() =>
+      expect(session.storageFileSnapshot.acknowledged).toBeGreaterThan(0),
+    );
+    session.cancelStorageFile();
+    expect(session.storageFileSnapshot.status).toBe('cancelled');
+  } finally {
+    await session.stop();
+  }
+  const invalid = new BridgeSession(vi.fn(), vi.fn(), launch(fixture));
+  try {
+    invalid.start('unused', 'unused', 'storageExercise');
+    await vi.waitFor(() => expect(invalid.state).toBe('error'));
+    expect(invalid.storageFileSnapshot).toMatchObject({
+      status: 'failed',
+      failure: 'bridge',
+      acknowledged: 0,
+    });
+  } finally {
+    await invalid.stop();
+  }
+});
