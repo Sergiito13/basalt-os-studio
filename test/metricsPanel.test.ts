@@ -97,3 +97,23 @@ it('links the last successfully saved LIVE session digest to report even after p
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it('graphs task identity by boot epoch and id, never merges identical task labels with different ids', () => {
+  const snapshot = demoMetrics();
+  const [first, second, third] = snapshot.samples;
+  if (!first || !second || !third) throw Error('Missing fixture');
+  const html = metricsHtml(
+    {
+      ...snapshot,
+      samples: [
+        { ...first, epoch: 0, tasks: [[1, 'app_main', 100]] },
+        { ...second, epoch: 0, tasks: [[2, 'app_main', 200]] },
+        { ...third, epoch: 1, tasks: [[2, 'app_main', 300]] },
+      ],
+    },
+    'live',
+  );
+  expect(html).toContain('app_main (epoch 0, task ID 1): N/D');
+  expect(html).toContain('app_main (epoch 0, task ID 2): N/D');
+  expect(html).toContain('app_main (epoch 1, task ID 2): 300 B');
+});

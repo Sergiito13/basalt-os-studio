@@ -147,24 +147,38 @@ function radioCard(snapshot: MetricsSnapshot, p?: MetricPoint) {
     '</section>'
   );
 }
+type TaskIdentity = { epoch: number; id: number; name: string };
+function taskIdentities(snapshot: MetricsSnapshot): TaskIdentity[] {
+  const identities = new Map<string, TaskIdentity>();
+  for (const point of [...snapshot.samples].reverse()) {
+    for (const [id, name] of point.tasks) {
+      const key = point.epoch + ':' + id;
+      if (!identities.has(key))
+        identities.set(key, { epoch: point.epoch, id, name });
+    }
+    if (identities.size >= 8) break;
+  }
+  return [...identities.values()].slice(0, 8);
+}
+function stackValue(point: MetricPoint | undefined, identity: TaskIdentity) {
+  return point?.epoch === identity.epoch
+    ? (point.tasks.find((task) => task[0] === identity.id)?.[2] ?? null)
+    : null;
+}
 function stackCard(snapshot: MetricsSnapshot, p?: MetricPoint) {
-  const names = [
-    ...new Set(
-      snapshot.samples.flatMap((point) => point.tasks.map((t) => t[1])),
-    ),
-  ].slice(-8);
-  const graphs = names
+  const graphs = taskIdentities(snapshot)
     .map(
-      (name) =>
+      (identity) =>
         '<p>' +
-        escape(name) +
-        ': ' +
-        valueText(p?.tasks.find((t) => t[1] === name)?.[2], ' B') +
+        escape(identity.name) +
+        ' (epoch ' +
+        identity.epoch +
+        ', task ID ' +
+        identity.id +
+        '): ' +
+        valueText(stackValue(p, identity), ' B') +
         '</p>' +
-        series(
-          snapshot,
-          (point) => point.tasks.find((t) => t[1] === name)?.[2] ?? null,
-        ),
+        series(snapshot, (point) => stackValue(point, identity)),
     )
     .join('');
   return (
