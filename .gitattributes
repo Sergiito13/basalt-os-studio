@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.vsix binary
+protocol/bsf-contract.json -text
+test/support/BMI270-config-LICENSE.txt -text
