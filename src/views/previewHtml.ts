@@ -307,6 +307,13 @@ ${resources ? `<section class="adv3d" id="adv3d"><div class="adv3d-host" id="adv
 <summary>microSD laboratory (SIM)</summary>
 <p>Start the isolated BSF5 bridge. In the actual LCD open <code>monitor</code> (or Apps → Monitor), go to page 2 and press Fn+2/F2. Capacity and state below are observations of the native storage manager. No host files, card reader, or physical media are accessed.</p>
 <button type="button" data-action="startStorage">Start microSD lab</button>
+<h3>File workflow bank (SIM)</h3>
+<p>In a fresh RAM-only demo, create <code>/sd/lab.txt</code>, read it empty, edit and confirm saving the fixed six-character text <code>LAB-OK</code>, then read again. After injecting a metadata failure, attempt another save and check that the previous output and used byte count are unchanged. Inject and restore a read error. The bank observes native ACK frames and storage-manager bytes, not a physical card or a parsed file-content checksum.</p>
+<button type="button" data-action="startStorageFile">Run file workflow bank</button>
+<button type="button" data-action="cancelStorageFile" disabled>Cancel file workflow</button>
+<p id="storage-file-status" role="status">No file workflow yet. Stop other simulator modes before starting.</p>
+<pre id="storage-file-timeline" aria-label="File workflow acknowledged observations">No observations yet.</pre>
+<p>Keep the panel visible. Manual keyboard input cancels without dispatch; manual fault controls are disabled for the bank. Stop or Restart discards the RAM demo. No real file, card, persistence, FAT recovery, or write latency is tested.</p>
 <p id="storage-status" role="status">microSD lab not connected. Rebuild the BSF5 bridge.</p>
 <dl class="energy-grid" aria-label="Simulated storage observations">
 <div><dt>Provider state</dt><dd id="storage-provider">N/D</dd></div>

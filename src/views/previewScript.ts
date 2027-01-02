@@ -52,7 +52,7 @@ selector.addEventListener('change', () => {
 document.getElementById('adv3d-toggle')?.addEventListener('click', () => { const scene = document.getElementById('adv3d'); const toggle = document.getElementById('adv3d-toggle'); if (!scene || !toggle) return; scene.hidden = !scene.hidden; toggle.textContent = scene.hidden ? '3D view' : 'Flat view'; });
 const controls = [...document.querySelectorAll('[data-action]')];
 const keys = [...document.querySelectorAll('[data-key]')];
-let running = false, shift = false, fn = false, benchmarkMode = false, standbyRunning = false;
+let running = false, shift = false, fn = false, benchmarkMode = false, standbyRunning = false, storageFileMode = false, storageFileRunning = false;
 function state(value) {
   running = value === 'running';
   const labels = {stopped:'Stopped - build the bridge, then Start',starting:'Starting...',running:'Running - isolated demo',stopping:'Stopping...',error:'Bridge unavailable or protocol error'};
@@ -61,6 +61,7 @@ function state(value) {
     const action = button.dataset.action;
     button.disabled = action.startsWith('start') ? value !== 'stopped' && value !== 'error'
       : action === 'cancelStandby' ? !standbyRunning || !running
+      : action === 'cancelStorageFile' ? !storageFileRunning || !running
       : action === 'stop' ? value !== 'running' && value !== 'starting'
       : !running;
   }
@@ -241,16 +242,27 @@ function storageFields(s) {
   text('storage-result', s?.active ? storageResults[s.result] : 'N/D');
   text('storage-faults', s ? [s.readFault?'Read':null,s.metadataFault?'Metadata':null,s.cleanupFault?'Cleanup':null].filter(Boolean).join(', ') || 'None' : 'N/D');
 }
+function showStorageFile(s) {
+  const valid = s && ['running','passed','failed','cancelled'].includes(s.status);
+  storageFileMode = !!valid && running;
+  storageFileRunning = valid && s.status === 'running';
+  for (const button of controls) if (button.dataset.action === 'cancelStorageFile') button.disabled = !storageFileRunning || !running;
+  const labels = {baseline:'Baseline bytes observed',empty:'Create and initial read acknowledged',savedRead:'Saved read output changed',savedSpace:'Exact six-byte increase observed',writeFault:'Metadata failure observed before save attempt',failedSave:'Save attempt acknowledged under metadata fault',preserved:'Previous read output preserved',readFault:'Injected read fault changed output',readRecovered:'Read output restored',finalSpace:'Used bytes unchanged after failure and recovery'};
+  const result = valid ? s.status+' | '+s.acknowledged+' / '+s.total+' requests acknowledged'+(s.usedDelta === 6?' | +6 B observed':'')+(s.failure?' | '+(labels[s.failure] || 'Bridge unavailable or protocol failure')+' not confirmed':'') : 'No file workflow yet. Stop other simulator modes before starting.';
+  text('storage-file-status',result);
+  const observations = valid && Array.isArray(s.observations) ? s.observations.slice(0,10) : [];
+  text('storage-file-timeline',observations.length ? observations.map(entry=>'ACK '+entry.ack+' | '+(labels[entry.id] || 'Unknown observation')).join('\\n') : 'No observations yet.');
+}
 function showStorage(snapshot) {
   const s = snapshot?.bootStep === 0 ? snapshot.storage : undefined;
   for (const button of storageButtons) {
     const code = Number(button.dataset.storage);
-    button.disabled = !s || (code===151 && !s.present) || (code===152 && s.present) ||
+    button.disabled = storageFileMode || !s || (code===151 && !s.present) || (code===152 && s.present) ||
       (code===153 && s.readFault) || (code===154 && !s.readFault) ||
       (code===155 && s.metadataFault) || (code===156 && !s.metadataFault) ||
       (code===157 && s.cleanupFault) || (code===158 && !s.cleanupFault);
   }
-  for (const button of storageKeys) button.disabled = !s?.active || (Number(button.dataset.storageKey)===13 && !s.allowed);
+  for (const button of storageKeys) button.disabled = storageFileMode || !s?.active || (Number(button.dataset.storageKey)===13 && !s.allowed);
   text('storage-status', s ? (s.state===4 ? 'SIM: cleanup pending — do not remove' : s.state===3 ? 'SIM: ejected — simulated safe removal' : s.active ? 'SIM: native storage manager observed' : 'SIM: open Monitor, page 2, Fn+2/F2') : snapshot?.storage ? 'SIM: Booting...' : 'microSD lab not connected. Rebuild the BSF5 bridge.');
   storageFields(s);
 }
@@ -425,7 +437,7 @@ window.addEventListener('message', ({data}) => {
   }
   if (data?.type === 'performance') showPerformance(data);
   if (data?.type === 'diagnostics') { showStandby(data.standby); showEnergy(data.snapshot,data.timeline); }
-  if (data?.type === 'diagnostics') showStorage(data.snapshot);
+  if (data?.type === 'diagnostics') { showStorageFile(data.storageFile); showStorage(data.snapshot); }
   if (data?.type === 'diagnostics') showHardware(data.snapshot);
   if (data?.type === 'diagnostics') showCapabilities(data.snapshot);
   if (data?.type === 'diagnostics') showDiagnostics(data.snapshot);

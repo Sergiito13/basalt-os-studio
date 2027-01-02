@@ -35,3 +35,41 @@ provider. Run the optional VS Code 1.100.0 host case with
 `BSST_BRIDGE_HOST_ROOT` pointing to the built trusted BasaltOS checkout
 and `BSST_STORAGE_HOST=1`, then `npm run test:host`. This uses genuine
 native frames and does not connect to physical hardware.
+
+## File workflow bank (SIM)
+
+In the same microSD panel, stop any simulator mode and select **Run file
+workflow bank**. Studio starts a fresh `--storage-lab` RAM session (BSF5),
+not the active manual demo. It dispatches only a fixed synthetic path and fixed
+text, one request per completed frame. The route has 186 requests after boot
+and ten checkpoints:
+
+1. Observe the native manager's baseline used space at 8 GiB synthetic capacity.
+2. Create `/sd/lab.txt` and acknowledge the initial read.
+3. Edit it, confirm saving `LAB-OK` and compare the resulting native read raster.
+4. Observe exactly six additional used bytes via the native storage manager.
+5. Edit again, inject the existing metadata failure, and only after observing
+   the fault flag, attempt the native editor's confirmed save.
+6. Restore metadata, discard the uncommitted draft and re-read. The output
+   region must match the earlier read byte-for-byte; the blinking cursor,
+   header and footer are excluded.
+7. Inject the existing read fault; the native read output must differ and the
+   flag must be present. Restore reads and require the previous output again.
+8. Re-open the manager and verify the same six-byte used delta after recovery.
+
+The ten timeline observations are ACK-backed. Pass means the fixed route's
+storage and pixel comparisons succeeded, not a parsed file-content checksum,
+physical FAT transaction, latency, or power-loss test. Unsupported or changed
+companion routes can fail conservatively; the panel does not guess whether
+what appeared on the LCD was a particular message. No new native bridge
+commands or firmware changes are required.
+
+Manual simulator keys cancel the bank and are not dispatched; in this mode
+manual storage controls are blocked, even after the bank completes. Hide the
+panel, Cancel, Stop, or remove the workspace to interrupt. Restart launches a
+new demo; Stop discards the RAM file. No user text, host path, physical media,
+automatic screenshot/export, or persistent contents are accessed by the bank.
+
+Optional native VS Code smoke: set `BSST_BRIDGE_HOST_ROOT` to a trusted built
+BSF5 companion and `BSST_STORAGE_FILE_HOST=1`, then run `npm run test:host`.
+The host uses the real bridge to check the full route and cancellation.
