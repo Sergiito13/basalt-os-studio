@@ -11,6 +11,8 @@ import {
   observations,
   statusLabels,
 } from '../physical/checklist';
+import type { MetricsEvidence } from '../serial/metrics';
+import { metricLines } from '../serial/metricsSummary';
 import type { BridgeMode } from '../simulator/bridgeSession';
 import type { DiagnosticSnapshot } from '../simulator/diagnostics';
 import {
@@ -24,6 +26,7 @@ export const evidenceLabels = {
   build: 'Build and host tests',
   simulation: 'Simulator',
   physical: 'Physical checklist',
+  metrics: 'Live USB metrics (unbound session)',
 } as const;
 export type Evidence = keyof typeof evidenceLabels;
 export type PhysicalEvidence = { capturedAt: number; snapshot: LabSnapshot };
@@ -47,6 +50,7 @@ export interface ReportInput {
   history?: readonly HistoryEntry[];
   simulation?: SimulatorEvidence;
   physical?: PhysicalEvidence;
+  metrics?: MetricsEvidence;
 }
 interface Section {
   id: Evidence;
@@ -64,6 +68,7 @@ const keys: readonly Evidence[] = [
   'build',
   'simulation',
   'physical',
+  'metrics',
 ];
 const time = (value: number) =>
   Number.isSafeInteger(value) && value >= 0 && value <= 8640000000000000
@@ -216,11 +221,25 @@ function physicalLines(input: ReportInput): string[] {
     ...rows,
   ];
 }
+function metricsLines(input: ReportInput): string[] {
+  if (!input.metrics) return [nd];
+  return [
+    'Source: receive-only USB session, not linked to selected project/profile or installed board.',
+    'Captured at (UTC): ' + time(input.metrics.capturedAt),
+    input.metrics.savedSha256
+      ? 'Saved JSON SHA-256 at export: ' +
+        input.metrics.savedSha256 +
+        ' (not re-read)'
+      : 'Unsaved current session snapshot.',
+    ...metricLines(input.metrics.snapshot),
+  ];
+}
 const collectors: Record<Evidence, (input: ReportInput) => string[]> = {
   firmware: firmwareLines,
   build: buildLines,
   simulation: simulationLines,
   physical: physicalLines,
+  metrics: metricsLines,
 };
 export function createDiagnosticReport(input: ReportInput): DiagnosticReport {
   return {

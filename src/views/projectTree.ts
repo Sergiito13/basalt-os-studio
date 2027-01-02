@@ -93,6 +93,9 @@ export class ProjectTree
           entry('Physical validation lab', 'beaker', studioIds.physicalLab),
           entry('Diagnostic report', 'file-text', studioIds.diagnosticReport),
           entry('Cardputer ADV pin map', 'circuit-board', studioIds.advPinMap),
+          entry('Open live metrics', 'dashboard', studioIds.liveMetrics),
+          entry('Open metrics demo', 'beaker', studioIds.demoMetrics),
+          entry('Export metrics session', 'save', studioIds.exportMetrics),
           entry('USB serial: ' + this.deviceStatus(), 'info'),
           entry('Open serial analyzer', 'output', studioIds.openSerialAnalyzer),
           entry(

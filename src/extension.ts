@@ -13,6 +13,7 @@ import { DiagnosticReportPanel } from './views/diagnosticReportPanel';
 import { openEspIdfInspector } from './views/espIdfInspector';
 import { FirmwareManager } from './views/firmwareManager';
 import { openMemoryAnalyzer } from './views/memoryAnalyzer';
+import { MetricsPanel } from './views/metricsPanel';
 import { PhysicalLab } from './views/physicalLab';
 import { ProjectTree } from './views/projectTree';
 import { openRecovery } from './views/recoveryManager';
@@ -67,6 +68,7 @@ export function activate(
     archive,
   );
   const serial = new SerialMonitor(() => tree.refresh());
+  const metrics = new MetricsPanel(() => serial.metricSnapshot());
   const setup = new SetupWizard(history, () => serial.status);
   const physical = new PhysicalLab(history);
   const report = new DiagnosticReportPanel(
@@ -75,6 +77,8 @@ export function activate(
     () => center.records(),
     (folder) => preview.reportEvidence(folder),
     (folder, profile) => physical.reportEvidence(folder, profile),
+    undefined,
+    () => metrics.reportEvidence(),
   );
   context.subscriptions.push(
     tree,
@@ -90,6 +94,7 @@ export function activate(
       physical.workspaceChanged();
       report.workspaceChanged();
       serial.workspaceChanged();
+      metrics.workspaceChanged();
     }),
     ...registerSimulatorCommands((folder) => preview.usesProject(folder)),
     center,
@@ -110,6 +115,8 @@ export function activate(
     ),
     serial,
     ...serial.commands(),
+    metrics,
+    ...metrics.commands(),
     setup,
     setup.command(),
     physical,

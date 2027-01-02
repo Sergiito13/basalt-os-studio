@@ -1,7 +1,10 @@
+import { performance } from 'node:perf_hooks';
+
 import * as vscode from 'vscode';
 
 import { studioIds } from '../core/studioIds';
 import { SerialAnalyzerPanel } from '../views/serialAnalyzerPanel';
+import { MetricsHistory, MetricsStream } from './metrics';
 import {
   analyze,
   demoSerial,
@@ -25,11 +28,25 @@ export class SerialMonitor implements vscode.Disposable {
   private disposed = false;
   private source: SerialSource = 'none';
   private snapshot: SerialSnapshot = { text: '', truncated: false };
+  private readonly metrics = new MetricsHistory();
+  private readonly stream = new MetricsStream(
+    (value) => this.metrics.accept(value, performance.now()),
+    (kind) => this.metrics.error(kind),
+  );
   private readonly session = new SerialSession(
     () => this.redraw(),
     (snapshot) => {
       if (this.source === 'live') this.snapshot = snapshot;
       if (!this.disposed) this.analyzer.refresh();
+    },
+    undefined,
+    (data) => {
+      if (
+        this.source === 'live' &&
+        !this.disposed &&
+        vscode.workspace.isTrusted
+      )
+        this.stream.push(data);
     },
   );
   private readonly analyzer = new SerialAnalyzerPanel({
@@ -42,6 +59,16 @@ export class SerialMonitor implements vscode.Disposable {
     close: () => this.close(),
   });
   constructor(private readonly changed: () => void) {}
+  metricSnapshot() {
+    return this.metrics.snapshot(
+      performance.now(),
+      this.source === 'live' && this.session.state === 'connected',
+    );
+  }
+  private resetMetrics() {
+    this.stream.reset();
+    this.metrics.start();
+  }
   get status(): string {
     if (this.source === 'demo') return 'Demo (synthetic, no port)';
     return labels[this.session.state];
@@ -78,6 +105,7 @@ export class SerialMonitor implements vscode.Disposable {
     )
       return;
     this.session.clearCapture();
+    this.resetMetrics();
     this.source = 'demo';
     this.snapshot = demoSerial;
     this.openAnalyzer();
@@ -134,6 +162,7 @@ export class SerialMonitor implements vscode.Disposable {
       !vscode.workspace.isTrusted
     )
       return;
+    this.resetMetrics();
     this.source = 'live';
     this.openAnalyzer();
     this.session.connect(selected);
@@ -153,6 +182,7 @@ export class SerialMonitor implements vscode.Disposable {
     this.redraw();
   }
   private close(): void {
+    this.resetMetrics();
     // Drop private data and any pending selection before tearing down the transport.
     this.source = 'none';
     this.snapshot = { text: '', truncated: false };

@@ -27,3 +27,35 @@ The [Cardputer ADV pin map](docs/adv-pin-map.md) is an interactive reference and
 The [local recovery package manager](docs/recovery-package-manager.md) verifies complete factory firmware artifacts and exports an explicit local copy, without device access.
 
 The [ESP-IDF configuration inspector](docs/esp-idf-inspector.md) compares reviewed profile declarations with bounded observed build evidence, without changing firmware.
+
+## Live hardware metrics (diagnostics firmware)
+
+**Open live metrics** reuses the already connected read-only USB serial transport.
+It never enumerates, opens another port, or sends commands. Connect USB serial
+separately when authorized. **Open metrics demo** displays synthetic samples only,
+even if a live serial connection exists. No hardware observation is inferred from demo.
+
+The BSM1 contract is shared with BasaltOS firmware; exact ASCII JSON lines are
+bounded to 1024 bytes including prefix and LF. The diagnostic profile reports
+at nominal 2 s intervals only when permitted by the firmware. Lock, standby,
+unavailable drivers, TX drops and transport failure can lead to missing samples.
+No sample is fabricated. A gap is an observed device-clock interval above 6 s;
+a clock regression begins a new graph epoch, not proof of a particular reset cause.
+Values become N/D after 6 s or disconnection. Graphs retain up to 300 actual
+decoded samples; missing values and epochs are not interpolated.
+
+See current internal heap/minimum bytes, task stack high-water marks (partial
+lists explicitly marked, task IDs are boot-local), on-die temperature in °C,
+cached battery mV, enumerated Wi-Fi/BLE status, and reset reason. Chip temperature
+is not ambient temperature. No MAC, COM, SSID, IP, free text or raw log is retained
+in the structured session.
+
+**Export metrics session** explicitly saves a new local JSON file with source
+(live/demo), timestamp, bounded structured observations and counters; never
+overwrites. The optional diagnostic report section can include the last
+successfully exported live session (SHA-256 at export, not re-read even after panel
+closure), or an unsaved current session snapshot. Demo exports never become
+hardware evidence; report evidence is unbound to selected firmware or board.
+The JSON remains local and persistent; no session-file import/reopen after extension
+restart is provided in this version. Closing the workspace clears the in-memory
+report association.

@@ -7,6 +7,7 @@ import {
   reportText,
 } from '../src/core/diagnosticReport';
 import { PhysicalRun } from '../src/physical/checklist';
+import { demoMetrics } from '../src/views/metricsHtml';
 
 const project = 'file:///private/SECRET';
 const time = Date.UTC(2026, 11, 30, 18);
@@ -26,7 +27,7 @@ it('separates unavailable and omitted evidence without a global verdict', () => 
   const limited = createDiagnosticReport({ ...base, selected: ['build'] });
   expect(limited.sections.map((s) => s.id)).toEqual(['build']);
   expect(reportText(limited)).toContain(
-    'Not selected: Firmware, Simulator, Physical checklist',
+    'Not selected: Firmware, Simulator, Physical checklist, Live USB metrics (unbound session)',
   );
 });
 
@@ -147,4 +148,22 @@ it('does not present an invalid binary as verified or cross-link mismatched prof
   );
   expect(mismatch).not.toContain('a'.repeat(64));
   expect(mismatch).not.toContain('Pending: 8');
+});
+
+it('includes the explicitly selected saved session digest, not a profile/board claim', () => {
+  const metrics = {
+    snapshot: demoMetrics(),
+    capturedAt: time,
+    savedSha256: 'c'.repeat(64),
+  };
+  const omitted = reportText(createDiagnosticReport({ ...base, metrics }));
+  expect(omitted).not.toContain('c'.repeat(64));
+  const selected = reportText(
+    createDiagnosticReport({ ...base, metrics, selected: ['metrics'] }),
+  );
+  expect(selected).toContain('Saved JSON SHA-256 at export: ' + 'c'.repeat(64));
+  expect(selected).toContain(
+    'not linked to selected project/profile or installed board',
+  );
+  expect(selected).not.toContain('SECRET');
 });

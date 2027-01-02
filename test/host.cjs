@@ -877,6 +877,28 @@ async function verifyDevicePanels() {
   if (process.env.BSST_PHYSICAL_HOST === '1') await verifyPhysicalPanel();
   if (process.env.BSST_REPORT_HOST === '1') await verifyDiagnosticPanel();
 }
+async function verifyMetricsPanel(commands) {
+  for (const id of ['live', 'demo', 'export'])
+    assert.ok(commands.includes('basaltStudio.metrics.' + id));
+  await vscode.commands.executeCommand('basaltStudio.metrics.live');
+  await vscode.commands.executeCommand('basaltStudio.metrics.demo');
+  const metricsTabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((group) => group.tabs)
+      .filter(
+        (tab) =>
+          tab.label === 'Cardputer ADV metrics' &&
+          tab.input instanceof vscode.TabInputWebview,
+      );
+  const metricsDeadline = Date.now() + 5000;
+  while (!metricsTabs().length && Date.now() < metricsDeadline)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(metricsTabs().length, 1, 'Expected single native metrics panel');
+  await vscode.window.tabGroups.close(metricsTabs());
+  console.log(
+    'Native metrics live N/D and synthetic demo panel opened without COM access.',
+  );
+}
 exports.run = async function () {
   const extension = vscode.extensions.getExtension(
     'Sergiito13.basalt-os-studio',
@@ -918,6 +940,7 @@ exports.run = async function () {
   assert.ok(commands.includes('basaltStudio.firmware.delete'));
   assert.ok(commands.includes('basaltStudio.serial.analyzer'));
   await verifySerialAnalyzer();
+  await verifyMetricsPanel(commands);
   assert.ok(commands.includes('basaltStudio.simulator.preview'));
   assert.ok(commands.includes('basaltStudio.simulator.buildBridge'));
   for (const id of ['firmware.build', 'tests.buildHost', 'tests.runHost'])
