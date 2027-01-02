@@ -139,9 +139,11 @@ export const definitions = [
     id: 'sd-write',
     title: 'HW-011 microSD test write',
     procedure:
-      'With disposable card and authorized on-device test, verify write/read/delete of test file and safe unmount only. Never test personal card.',
-    pass: 'Test write/read/delete and unmount observed.',
-    fail: ['Write, read, delete or unmount failed.'],
+      'With disposable card and authorized on-device test, verify a new test file or numbered copy, read it back, preserve original, then safely unmount. No deletion, overwrite or format. Never test personal card.',
+    pass: 'New file/copy, readback, original preservation and unmount observed.',
+    fail: [
+      'New-file write, readback, original preservation or unmount failed.',
+    ],
   },
 ] as const;
 
