@@ -65,6 +65,7 @@ const required = [
   'extension/dist/build/buildResults.js',
   'extension/dist/build/buildCenter.js',
   'extension/dist/build/firmwareHistory.js',
+  'extension/dist/build/ciCandidate.js',
   'extension/dist/build/firmwareArchive.js',
   'extension/dist/build/firmwareComparison.js',
   'extension/dist/build/memorySections.js',

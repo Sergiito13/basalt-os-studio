@@ -13,13 +13,23 @@ import {
   readLocalBytes,
   sha256,
 } from '../setup/artifact';
-
+import {
+  candidateLicense,
+  candidateLicenseHash,
+  candidateManifestName,
+  candidateRead,
+  type CandidateSdk,
+  candidateSdk,
+  parseCandidate,
+} from './ciCandidate';
 const flashBytes = 8 * 1024 * 1024;
 const manifestName = 'recovery-manifest.json';
 export const recoveryNames = [
   'bootloader.bin',
   'partition-table.bin',
   manifestName,
+  candidateManifestName,
+  candidateLicense,
 ] as const;
 const layout = [
   {
@@ -64,8 +74,11 @@ type Provenance = {
   profile: FirmwareProfile;
   version: string;
   time: number;
-  source: 'clean-at-boundaries' | 'dirty-or-changed' | 'unavailable';
+  source:
+    'clean-at-boundaries' | 'dirty-or-changed' | 'unavailable' | 'ci-declared';
   commit?: string;
+  sdk?: CandidateSdk;
+  candidateManifestSha256?: string;
 };
 type RecoveryEntry = Provenance & {
   sha256: string;
@@ -77,6 +90,7 @@ export type RecoveryPackage =
       manifest: Manifest;
       parts: Parts;
       provenance: Provenance;
+      candidateFiles?: { raw: Buffer; license: Buffer };
     }
   | { state: 'unavailable' | 'invalid' };
 
@@ -288,7 +302,7 @@ export async function saveRecovery(
   );
 }
 
-function metadataFromManifest(manifest: unknown): unknown {
+export function metadataFromManifest(manifest: unknown): unknown {
   const row = recordOf(manifest);
   if (!row) return;
   return {
@@ -317,8 +331,77 @@ async function manifestPresence(
   }
 }
 function provenanceOf(entry: RecoveryEntry): Provenance {
-  const { profile, version, time, source, commit } = entry;
-  return { profile, version, time, source, ...(commit ? { commit } : {}) };
+  const {
+    profile,
+    version,
+    time,
+    source,
+    commit,
+    sdk,
+    candidateManifestSha256,
+  } = entry;
+  return {
+    profile,
+    version,
+    time,
+    source,
+    ...(commit ? { commit } : {}),
+    ...(sdk ? { sdk } : {}),
+    ...(candidateManifestSha256 ? { candidateManifestSha256 } : {}),
+  };
+}
+function candidateMatches(
+  raw: Buffer,
+  entry: RecoveryEntry,
+  manifest: Manifest,
+): boolean {
+  const candidate = parseCandidate(raw);
+  return (
+    !!candidate &&
+    candidate.commit === entry.commit &&
+    candidate.variant === entry.profile &&
+    JSON.stringify(candidate.files) === JSON.stringify(manifest.files) &&
+    candidate.flashMode === manifest.flashMode &&
+    candidate.flashFreq === manifest.flashFreq &&
+    JSON.stringify(entry.sdk) === JSON.stringify(candidateSdk)
+  );
+}
+async function verifiedCandidate(
+  folder: string,
+  entry: RecoveryEntry,
+  manifest: Manifest,
+) {
+  const raw = await candidateRead(folder, candidateManifestName, 4096);
+  const license = await candidateRead(folder, candidateLicense, 4096);
+  if (
+    !raw ||
+    !license ||
+    sha256(raw) !== entry.candidateManifestSha256 ||
+    sha256(license) !== candidateLicenseHash
+  )
+    return;
+  if (!candidateMatches(raw, entry, manifest)) return;
+  return { raw, license };
+}
+async function finishRecovery(
+  folder: string,
+  entry: RecoveryEntry,
+  manifest: Manifest,
+  parts: Parts,
+): Promise<RecoveryPackage> {
+  const candidateFiles =
+    entry.source === 'ci-declared'
+      ? await verifiedCandidate(folder, entry, manifest)
+      : undefined;
+  if (entry.source === 'ci-declared' && !candidateFiles)
+    return { state: 'invalid' };
+  return {
+    state: 'verified',
+    manifest,
+    parts,
+    ...(candidateFiles ? { candidateFiles } : {}),
+    provenance: provenanceOf(entry),
+  };
 }
 export async function verifyRecovery(
   folder: string,
@@ -346,12 +429,7 @@ export async function verifyRecovery(
     );
     if (!manifest || JSON.stringify(manifest) !== JSON.stringify(stored))
       return { state: 'invalid' };
-    return {
-      state: 'verified',
-      manifest,
-      parts,
-      provenance: provenanceOf(entry),
-    };
+    return await finishRecovery(folder, entry, manifest, parts);
   } catch {
     return { state: 'invalid' };
   }
@@ -388,6 +466,18 @@ export async function exportRecovery(
         flag: 'wx',
         mode: 0o600,
       });
+    if (pkg.candidateFiles) {
+      await writeFile(
+        join(destination, candidateManifestName),
+        pkg.candidateFiles.raw,
+        { flag: 'wx', mode: 0o600 },
+      );
+      await writeFile(
+        join(destination, candidateLicense),
+        pkg.candidateFiles.license,
+        { flag: 'wx', mode: 0o600 },
+      );
+    }
     // Manifest last: interrupted exports are visibly incomplete, never considered a package.
     await writeFile(
       join(destination, manifestName),

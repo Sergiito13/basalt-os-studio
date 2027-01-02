@@ -22,9 +22,18 @@ import {
   sha256,
 } from '../setup/artifact';
 import { type BuildSource } from './buildSource';
+import {
+  candidateLicense,
+  candidateManifestName,
+  type CandidateSdk,
+  candidateSdk,
+  readCandidate,
+} from './ciCandidate';
 import { checkoutKey, validFirmware } from './firmwareHistory';
 import {
+  buildRecoveryManifest,
   collectRecovery,
+  metadataFromManifest,
   recoveryNames,
   type RecoveryPackage,
   saveRecovery,
@@ -45,12 +54,15 @@ export type FirmwareEntry = {
   checkout: string;
   profile: FirmwareProfile;
   time: number;
-  status: 'passed';
+  status: 'passed' | 'candidate';
   version: string;
   bytes: number;
   sha256: string;
   commit?: string;
-  source: 'clean-at-boundaries' | 'dirty-or-changed' | 'unavailable';
+  source:
+    'clean-at-boundaries' | 'dirty-or-changed' | 'unavailable' | 'ci-declared';
+  sdk?: CandidateSdk;
+  candidateManifestSha256?: string;
   firmware?: FirmwareMetrics;
 };
 
@@ -92,11 +104,20 @@ function identity(row: Record<string, unknown>, id: string) {
     row.id === id &&
     stringField(row.checkout, hashPattern) &&
     isFirmwareProfile(row.profile) &&
-    row.status === 'passed'
+    (row.status === 'passed' || row.status === 'candidate')
   );
 }
 
 function validProvenance(row: Record<string, unknown>) {
+  if (row.status === 'candidate')
+    return (
+      row.source === 'ci-declared' &&
+      stringField(row.commit, /^[a-f0-9]{40}$/) &&
+      stringField(row.candidateManifestSha256, hashPattern) &&
+      JSON.stringify(row.sdk) === JSON.stringify(candidateSdk)
+    );
+  if (row.sdk !== undefined || row.candidateManifestSha256 !== undefined)
+    return false;
   return (
     sourceStatus(row.source) &&
     (row.source === 'unavailable'
@@ -126,6 +147,14 @@ function manifestMetrics(
   return { firmware };
 }
 
+function candidateFields(row: Record<string, unknown>) {
+  return row.status === 'candidate'
+    ? {
+        sdk: candidateSdk,
+        candidateManifestSha256: String(row.candidateManifestSha256),
+      }
+    : {};
+}
 function parseManifest(bytes: Buffer, id: string): FirmwareEntry | undefined {
   const row = readObject(bytes);
   if (!row || !identity(row, id) || !validProvenance(row)) return undefined;
@@ -143,13 +172,14 @@ function parseManifest(bytes: Buffer, id: string): FirmwareEntry | undefined {
     id,
     checkout: String(row.checkout),
     profile: row.profile as FirmwareProfile,
-    status: 'passed',
+    status: row.status as FirmwareEntry['status'],
     time: row.time,
     bytes: row.bytes,
     version: row.version,
     sha256: row.sha256,
     source: row.source as FirmwareEntry['source'],
     ...(typeof row.commit === 'string' ? { commit: row.commit } : {}),
+    ...candidateFields(row),
     ...metrics,
   };
 }
@@ -347,6 +377,82 @@ export class FirmwareArchive {
     }
   }
 
+  importCandidate(project: string, source: string): Promise<SaveResult> {
+    return this.exclusive(async () => {
+      try {
+        const candidate = await readCandidate(source);
+        if (!candidate) return 'invalid';
+        const { manifest, parts, raw, license } = candidate;
+        const version = advVersion(parts.application);
+        const firmware = {
+          image: parts.application.length,
+          capacity: 0x280000,
+          remaining: 0x280000 - parts.application.length,
+          minimum: 32768,
+        };
+        const recovery = buildRecoveryManifest(
+          metadataFromManifest({
+            chip: 'esp32s3',
+            flashBytes: 8388608,
+            flashMode: manifest.flashMode,
+            flashFreq: manifest.flashFreq,
+          }),
+          parts,
+          firmware,
+        );
+        if (
+          !version ||
+          !recovery ||
+          JSON.stringify(recovery.files) !== JSON.stringify(manifest.files)
+        )
+          return 'invalid';
+        const root = await this.root(true);
+        if (!root) return 'unavailable';
+        if ((await readdir(root)).length >= archiveLimit) return 'full';
+        const id = randomUUID(),
+          folder = join(root, id);
+        await mkdir(folder, { mode: 0o700 });
+        try {
+          const entry: FirmwareEntry = {
+            id,
+            checkout: checkoutKey(project),
+            profile: manifest.variant,
+            status: 'candidate',
+            time: Date.now(),
+            bytes: parts.application.length,
+            sha256: sha256(parts.application),
+            version,
+            source: 'ci-declared',
+            commit: manifest.commit,
+            sdk: candidateSdk,
+            candidateManifestSha256: sha256(raw),
+            firmware,
+          };
+          for (const [name, data] of [
+            [binName, parts.application],
+            [candidateManifestName, raw],
+            [candidateLicense, license],
+          ] as const)
+            await writeFile(join(folder, name), data, {
+              flag: 'wx',
+              mode: 0o600,
+            });
+          await saveRecovery(folder, { manifest: recovery, parts });
+          await writeFile(join(folder, manifestName), JSON.stringify(entry), {
+            flag: 'wx',
+            mode: 0o600,
+          });
+          return 'saved';
+        } catch {
+          await removeKnown(folder);
+          return 'unavailable';
+        }
+      } catch {
+        return 'invalid';
+      }
+    });
+  }
+
   async list(project: string): Promise<Inventory> {
     try {
       const root = await this.root(false);
@@ -389,6 +495,11 @@ export class FirmwareArchive {
       const { folder, stored } = matched;
       const bytes = await readFile(folder, binName, maxArtifactBytes);
       if (!bytes || !matchesImage(bytes, stored)) return { state: 'invalid' };
+      if (
+        stored.status === 'candidate' &&
+        (await verifyRecovery(folder, stored)).state !== 'verified'
+      )
+        return { state: 'invalid' };
       return { state: 'verified', path: join(folder, binName) };
     } catch {
       return { state: 'invalid' };
