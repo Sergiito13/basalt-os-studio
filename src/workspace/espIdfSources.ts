@@ -10,9 +10,11 @@ import {
   profileOverrides,
 } from '../core/espIdfConfig';
 import { fixedPathStatus } from './fixedPaths';
+import { readSdkPin, type SdkPin } from './sdkPin';
 
 export type EspIdfEvidence = {
   defaults?: ConfigValues;
+  sdk?: SdkPin;
   profiles: Partial<Record<FirmwareProfile, ConfigValues>>;
   generated?: ConfigValues;
 };
@@ -77,15 +79,17 @@ async function source(
 }
 
 export async function inspectEspIdf(root: string): Promise<EspIdfEvidence> {
-  const [base, workflow, local] = await Promise.all([
+  const [base, workflow, local, sdk] = await Promise.all([
     source(root, 'defaults'),
     source(root, 'workflow'),
     source(root, 'generated'),
+    readSdkPin(root),
   ]);
   const defaults = base === undefined ? undefined : parseConfig(base);
   const generated = local === undefined ? undefined : parseConfig(local);
   return {
     ...(defaults ? { defaults } : {}),
+    ...(sdk.kind === 'ready' ? { sdk: sdk.pin } : {}),
     profiles: compareProfiles(
       defaults,
       workflow === undefined ? undefined : profileOverrides(workflow),

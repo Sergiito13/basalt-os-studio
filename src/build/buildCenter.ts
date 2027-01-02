@@ -9,7 +9,6 @@ import {
   buildTaskType,
   firmwareProfiles,
   isFirmwareProfile,
-  operationLabel,
 } from '../core/buildTypes';
 import { studioIds } from '../core/studioIds';
 import {
@@ -19,6 +18,7 @@ import {
   selectProject,
   stillOpen,
 } from '../simulator/simulatorCommands';
+import { sdkPinStillMatches } from '../workspace/sdkPin';
 import { type BuildPlan, planBuild } from './buildPlan';
 import {
   cleanupResult,
@@ -277,6 +277,15 @@ export class BuildCenter implements vscode.Disposable {
     plan: Extract<BuildPlan, { kind: 'ready' }>,
   ): Promise<void> {
     await this.observeBuildStart(run, plan.cwd);
+    if (plan.sdk && !(await sdkPinStillMatches(plan.cwd, plan.sdk))) {
+      await this.finish(
+        run,
+        'unavailable',
+        undefined,
+        'Project SDK pin changed before task launch. Retry explicitly.',
+      );
+      return;
+    }
     if (this.cancelled(run)) {
       await this.finish(run, 'cancelled');
       return;
@@ -290,7 +299,7 @@ export class BuildCenter implements vscode.Disposable {
         run: run.id,
       },
       run.folder,
-      operationLabel(run.operation),
+      plan.label,
       'BasaltOS Studio',
       new vscode.ProcessExecution(plan.command, plan.args, {
         cwd: plan.cwd,

@@ -58,7 +58,23 @@ try {
     await writeFile(join(fixture, 'main.cpp'), 'int main() { return 0; }\n');
     if (idf) {
       const fw = join(fixture, 'firmware', 'cardputer-adv');
-      await mkdir(fw, { recursive: true });
+      await mkdir(join(fw, 'main'), { recursive: true });
+      await writeFile(
+        join(fw, 'sdk-pin.json'),
+        JSON.stringify({
+          schemaVersion: 1,
+          version: '5.5.7',
+          repository: 'espressif/idf',
+          indexDigest:
+            'sha256:aa17bee083eb2dddc80b9e42303da1b37c2339cec539fcb38ebf32c5c3e5cafe',
+          linuxAmd64Digest:
+            'sha256:0c586ef0d297a8f38ff30a7e43916173599c185733d1300c32fe4ed3d2078e6b',
+        }),
+      );
+      await writeFile(
+        join(fw, 'main', 'main.cpp'),
+        'static_assert(ESP_IDF_VERSION == ESP_IDF_VERSION_VAL(5, 5, 7), "Use ESP-IDF 5.5.7");\n',
+      );
       await mkdir(join(fixture, 'tools'));
       await writeFile(
         join(fw, 'sdkconfig.defaults'),
@@ -70,6 +86,9 @@ try {
           'CONFIG_PARTITION_TABLE_OFFSET=0x8000',
           'CONFIG_FATFS_LFN_STACK=y',
           'CONFIG_FATFS_MAX_LFN=64',
+          'CONFIG_COMPILER_STACK_CHECK_MODE_STRONG=y',
+          'CONFIG_LWIP_DNS_MAX_HOST_IP=1',
+          'CONFIG_BT_ENABLED=y',
         ].join('\n'),
       );
       await writeFile(
@@ -87,9 +106,10 @@ try {
         [
           'smoke=n',
           'diag=n',
+          'ble=y',
           'case ${1-} in',
           'interactive) ;;',
-          'smoke) smoke=y ;;',
+          'smoke) smoke=y; ble=n ;;',
           'diagnostics) diag=y ;;',
           '*) echo "Expected interactive, smoke or diagnostics" >&2; exit 2 ;;',
           'esac',
@@ -97,6 +117,7 @@ try {
           'CONFIG_BASALT_SD_SMOKE=$smoke',
           'CONFIG_BASALT_MOCK_NETWORK=$diag',
           'CONFIG_BASALT_BATTERY_MV=$diag',
+          'CONFIG_BT_ENABLED=$ble',
           'EOF',
           '-DSDKCONFIG_DEFAULTS="$PWD/sdkconfig.defaults;$out/variant.defaults" build size',
         ].join('\n'),

@@ -6,7 +6,7 @@ Select Interactive, Smoke or Diagnostics; no build starts merely by
 opening the panel. In multi-root workspaces select the intended checkout.
 
 The existing official Cardputer workflow runs in the cached ESP-IDF
-5.5.4 Linux image on the local Docker engine. It does not install or
+immutable project-pinned Linux/amd64 image on the local Docker engine. It does not install or
 download anything, start the engine, mount a device or flash firmware.
 The checkout is mounted read-only and the container has resource and
 network restrictions. If unavailable, prepare the local Linux engine

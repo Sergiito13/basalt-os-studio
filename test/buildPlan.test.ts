@@ -8,6 +8,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { imageId, localDockerHost, planBuild } from '../src/build/buildPlan';
 import { cleanupResult } from '../src/build/buildResults';
 import { firmwareProfiles } from '../src/core/buildTypes';
+import {
+  fixtureDocker,
+  fixtureId,
+  metadata,
+  ref557,
+  sdkFixture,
+} from './support/sdk';
 
 let root: string;
 beforeEach(async () => {
@@ -44,9 +51,17 @@ it('plans fixed capped host build and CTest with unique isolated report location
 });
 
 it('requires a fixed workflow and cached image, without pulling or mounting a socket', async () => {
-  const id = 'sha256:' + 'a'.repeat(64),
-    inspect = vi.fn(() => Promise.resolve(id));
-  const noWorkflow = await planBuild(root, 'win32', 'interactive', inspect);
+  const id = fixtureId,
+    inspect = vi.fn((_host: string, ref: string) =>
+      Promise.resolve(metadata(ref)),
+    );
+  const noWorkflow = await planBuild(
+    root,
+    'win32',
+    'interactive',
+    inspect,
+    fixtureDocker,
+  );
   expect(noWorkflow.kind).toBe('unavailable');
   if (noWorkflow.kind === 'unavailable')
     expect(noWorkflow.reason).toContain('checkout');
@@ -61,24 +76,37 @@ it('requires a fixed workflow and cached image, without pulling or mounting a so
     join(root, 'firmware', 'cardputer-adv', 'CMakeLists.txt'),
     'fixture',
   );
-  const unavailable = await planBuild(root, 'win32', 'interactive', () =>
-    Promise.resolve(undefined),
+  await sdkFixture(root);
+  const unavailable = await planBuild(
+    root,
+    'win32',
+    'interactive',
+    () => Promise.resolve(undefined),
+    fixtureDocker,
   );
   expect(unavailable.kind).toBe('unavailable');
   if (unavailable.kind === 'unavailable')
     expect(unavailable.reason).toContain('No download');
   for (const profile of firmwareProfiles) {
-    const plan = await planBuild(root, 'win32', profile, inspect);
+    const plan = await planBuild(
+      root,
+      'win32',
+      profile,
+      inspect,
+      fixtureDocker,
+    );
     if (plan.kind !== 'ready' || !plan.result)
       throw new Error('Expected local plan');
     try {
       expect(plan.command).toBe('docker');
-      expect(plan.args.slice(0, 10)).toEqual([
+      expect(plan.args.slice(0, 12)).toEqual([
         '--host',
         'npipe:////./pipe/docker_engine',
         'run',
         '--rm',
         '--pull=never',
+        '--platform',
+        'linux/amd64',
         '--network',
         'none',
         '--cpus',
@@ -86,6 +114,11 @@ it('requires a fixed workflow and cached image, without pulling or mounting a so
         '--memory',
       ]);
       expect(plan.args).toContain(id);
+      expect(inspect).toHaveBeenCalledWith(
+        localDockerHost('win32'),
+        ref557,
+        'docker',
+      );
       expect(plan.args.at(-1)).toBe(profile);
       expect(plan.args.filter((a) => a.startsWith('type=bind'))).toEqual([
         'type=bind,source=' + plan.cwd + ',target=/src,readonly',
@@ -123,8 +156,13 @@ it('executes the fixed capture with a local synthetic runner, preserving exit an
     join(root, 'tools', 'check-cardputer.sh'),
     "printf '%s\n' 'Factory app: 101 / 100 bytes, free -1 bytes (-1.00%); minimum 10 bytes' 'Memory Type Usage Summary' '| Memory Type/Section | Used [bytes] | Used [%] | Remain [bytes] | Total [bytes] |' '│ DIRAM │ 25 │ 25 │ 75 │ 100 │' '│ .text │ 25 │ 25 │ │ │' 'Total image size: 101 bytes' 'Other log line'; exit 7\n",
   );
-  const plan = await planBuild(root, process.platform, 'interactive', () =>
-    Promise.resolve('sha256:' + 'a'.repeat(64)),
+  await sdkFixture(root);
+  const plan = await planBuild(
+    root,
+    process.platform,
+    'interactive',
+    (_host, ref) => Promise.resolve(metadata(ref)),
+    fixtureDocker,
   );
   if (plan.kind !== 'ready' || !plan.result) throw new Error('Expected plan');
   try {
@@ -208,8 +246,13 @@ it('copies only fixed recovery artifacts from the fresh successful disposable re
     ].join('\n'),
   );
   await writeFile(join(root, 'tools', 'check-cardputer.sh'), 'exit 0\n');
-  const plan = await planBuild(root, process.platform, 'interactive', () =>
-    Promise.resolve('sha256:' + 'a'.repeat(64)),
+  await sdkFixture(root);
+  const plan = await planBuild(
+    root,
+    process.platform,
+    'interactive',
+    (_host, ref) => Promise.resolve(metadata(ref)),
+    fixtureDocker,
   );
   if (plan.kind !== 'ready' || !plan.result) throw new Error('Expected plan');
   try {
@@ -269,4 +312,25 @@ it('copies only fixed recovery artifacts from the fresh successful disposable re
   } finally {
     await cleanupResult(plan.result);
   }
+});
+
+it('fails closed without a reviewed SDK declaration, before querying any local image', async () => {
+  await mkdir(join(root, 'tools'));
+  await writeFile(join(root, 'tools', 'check-cardputer.sh'), 'inert fixture');
+  await mkdir(join(root, 'firmware', 'cardputer-adv'), { recursive: true });
+  await writeFile(
+    join(root, 'firmware', 'cardputer-adv', 'CMakeLists.txt'),
+    'fixture',
+  );
+  const inspect = vi.fn(() => Promise.resolve('sha256:' + 'a'.repeat(64)));
+  const plan = await planBuild(
+    root,
+    'win32',
+    'interactive',
+    inspect,
+    fixtureDocker,
+  );
+  if (plan.kind === 'ready' && plan.result) await cleanupResult(plan.result);
+  expect(plan.kind).toBe('unavailable');
+  expect(inspect).not.toHaveBeenCalled();
 });
