@@ -36,3 +36,7 @@
 
 - BSST-002 - modular architecture, project recognition and local workspace sidebar.
 - BSST-001 - establish the development foundation and minimal extension entry point.
+
+- Live diagnostics metrics: strict bounded BSM1 decoder, current values and graphs,
+  explicit synthetic demo, local JSON export and opt-in diagnostic session hash.
+  Reuses the receive-only serial connection; no device write or additional port.

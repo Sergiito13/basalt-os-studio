@@ -25,6 +25,7 @@ export class SerialSession {
     private readonly status: (state: SerialState) => void,
     private readonly render: (snapshot: SerialSnapshot) => void,
     private readonly launch: Launch = openSerialPort,
+    private readonly observeBytes: (data: Buffer) => void = () => undefined,
   ) {}
   get available(): boolean {
     return (
@@ -112,6 +113,7 @@ export class SerialSession {
       !['connecting', 'connected'].includes(this.current)
     )
       return;
+    this.observeBytes(data);
     // Keep an in-memory tail; inert text only, no ANSI escape interpretation.
     const decoded = this.decoder.write(data);
     const next = this.text + decoded.replace(/[^\P{Cc}\r\n\t]/gu, '');

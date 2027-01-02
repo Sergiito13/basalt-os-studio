@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 
 import { expect, it, vi } from 'vitest';
 
+import { MetricsStream } from '../src/serial/metrics';
 import { serialLimit, SerialSession } from '../src/serial/serialSession';
 import { isSerialPort, portsFromOutput } from '../src/serial/serialTransport';
 
@@ -113,4 +114,34 @@ it('clears only the retained RAM tail while connected and starts fresh on reconn
     session.disconnect();
   }
   await vi.waitFor(() => expect(session.available).toBe(true));
+});
+
+it('observes structured bytes from the same simulated serial child, not a second connection', async () => {
+  const received = vi.fn();
+  const invalid = vi.fn();
+  const parser = new MetricsStream(received, invalid);
+  const sample =
+    'BSM1 {"ms":2000,"heap":50000,"heapMin":40000,"tempDeciC":null,"batteryMv":null,"wifi":"idle","ble":"unavailable","tasks":[],"tasksComplete":false,"reset":"power_on"}\n';
+  const launch = vi.fn(
+    fake(
+      "process.stderr.write('OPEN\\n');process.stdout.write(" +
+        JSON.stringify(sample.slice(0, 20)) +
+        ');setTimeout(()=>process.stdout.write(' +
+        JSON.stringify(sample.slice(20)) +
+        '),30);setInterval(()=>{},1000)',
+    ),
+  );
+  const session = new SerialSession(vi.fn(), vi.fn(), launch, (data) =>
+    parser.push(data),
+  );
+  try {
+    session.connect('COM3');
+    session.connect('COM4');
+    await vi.waitFor(() => expect(received).toHaveBeenCalledOnce());
+    expect(launch).toHaveBeenCalledOnce();
+    expect(invalid).not.toHaveBeenCalled();
+  } finally {
+    session.disconnect();
+  }
+  await vi.waitFor(() => expect(session.state).toBe('disconnected'));
 });

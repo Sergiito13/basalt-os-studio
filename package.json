@@ -124,6 +124,24 @@
     },
     "commands": [
       {
+        "command": "basaltStudio.metrics.live",
+        "title": "Open live metrics",
+        "category": "BasaltOS Studio",
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "basaltStudio.metrics.demo",
+        "title": "Open metrics demo",
+        "category": "BasaltOS Studio",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "basaltStudio.metrics.export",
+        "title": "Export metrics session",
+        "category": "BasaltOS Studio",
+        "icon": "$(save)"
+      },
+      {
         "title": "Refresh projects",
         "command": "basaltStudio.refresh",
         "category": "BasaltOS Studio",

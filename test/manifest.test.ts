@@ -29,6 +29,9 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
         },
       ],
       commands: [
+        { command: studioIds.liveMetrics },
+        { command: studioIds.demoMetrics },
+        { command: studioIds.exportMetrics },
         { command: studioIds.refresh },
         { command: studioIds.configureSimulator },
         { command: studioIds.buildSimulator },
