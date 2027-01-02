@@ -124,6 +124,12 @@
     },
     "commands": [
       {
+        "title": "Flash and recovery lab",
+        "command": "basaltStudio.device.flashLab",
+        "category": "BasaltOS Studio",
+        "icon": "$(shield)"
+      },
+      {
         "title": "Refresh projects",
         "command": "basaltStudio.refresh",
         "category": "BasaltOS Studio",

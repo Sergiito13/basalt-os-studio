@@ -12,6 +12,7 @@ import {
   observations,
   statusLabels,
 } from '../physical/checklist';
+import type { FlashEvent } from '../physical/flashWorkflow';
 import type { BridgeMode } from '../simulator/bridgeSession';
 import type { DiagnosticSnapshot } from '../simulator/diagnostics';
 import {
@@ -25,6 +26,7 @@ export const evidenceLabels = {
   build: 'Build and host tests',
   simulation: 'Simulator',
   physical: 'Physical checklist',
+  flash: 'Flash journal (contains device MAC)',
 } as const;
 export type Evidence = keyof typeof evidenceLabels;
 export type PhysicalEvidence = { capturedAt: number; snapshot: LabSnapshot };
@@ -48,6 +50,7 @@ export interface ReportInput {
   history?: readonly HistoryEntry[];
   simulation?: SimulatorEvidence;
   physical?: PhysicalEvidence;
+  flash?: readonly FlashEvent[];
 }
 interface Section {
   id: Evidence;
@@ -65,6 +68,7 @@ const keys: readonly Evidence[] = [
   'build',
   'simulation',
   'physical',
+  'flash',
 ];
 const time = (value: number) =>
   Number.isSafeInteger(value) && value >= 0 && value <= 8640000000000000
@@ -229,11 +233,34 @@ function physicalLines(input: ReportInput): string[] {
     ...rows,
   ];
 }
+function flashLines(input: ReportInput): string[] {
+  const events = input.flash ?? [];
+  if (!events.length) return [nd];
+  return [
+    'Local explicit flash operations; device identity and hashes are private. No automatic hardware certification.',
+    ...events.map((e) => {
+      const timeLabel = e.time === undefined ? 'N/D' : time(e.time);
+      return [
+        timeLabel,
+        e.step,
+        e.result,
+        e.board
+          ? e.board.chip + ' ' + e.board.port + ' MAC ' + e.board.mac
+          : '',
+        e.commit ? 'Commit ' + e.commit : '',
+        e.sha256 ? 'SHA-256 ' + e.sha256 : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+    }),
+  ];
+}
 const collectors: Record<Evidence, (input: ReportInput) => string[]> = {
   firmware: firmwareLines,
   build: buildLines,
   simulation: simulationLines,
   physical: physicalLines,
+  flash: flashLines,
 };
 export function createDiagnosticReport(input: ReportInput): DiagnosticReport {
   return {
@@ -262,6 +289,9 @@ export function reportText(report: DiagnosticReport): string {
       ...section.lines,
       '',
     ]),
+    ...(report.sections.some((s) => s.id === 'flash')
+      ? ['Flash journal includes private device MAC; review before sharing.']
+      : []),
     'No private project paths/names, raw serial, PIN, secrets or telemetry included.',
     '',
   ].join('\n');

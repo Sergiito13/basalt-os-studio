@@ -29,6 +29,7 @@ it('declares the real sidebar and refresh command and rejects untrusted workspac
         },
       ],
       commands: [
+        { command: studioIds.flashLab },
         { command: studioIds.refresh },
         { command: studioIds.configureSimulator },
         { command: studioIds.buildSimulator },

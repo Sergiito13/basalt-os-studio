@@ -1,5 +1,6 @@
 export const studioIds = {
   container: 'basaltStudio',
+  flashLab: 'basaltStudio.device.flashLab',
   projects: 'basaltStudio.projects',
   refresh: 'basaltStudio.refresh',
   configureSimulator: 'basaltStudio.simulator.configure',

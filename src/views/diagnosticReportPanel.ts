@@ -22,6 +22,7 @@ import {
 } from '../core/diagnosticReport';
 import { studioIds } from '../core/studioIds';
 import { savePhysicalReport } from '../physical/exportReport';
+import type { FlashEvent } from '../physical/flashWorkflow';
 import { selectProject, stillOpen } from '../simulator/simulatorCommands';
 import { diagnosticReportHtml } from './diagnosticReportHtml';
 import { bindPanelMessages } from './panelMessages';
@@ -42,7 +43,7 @@ const choices: Choices = {
     const options = (Object.keys(evidenceLabels) as Evidence[]).map((id) => ({
       id,
       label: evidenceLabels[id],
-      picked: true,
+      picked: id !== 'flash',
     }));
     return (
       await vscode.window.showQuickPick(options, {
@@ -98,6 +99,9 @@ export class DiagnosticReportPanel implements vscode.Disposable {
       profile: FirmwareProfile,
     ) => PhysicalEvidence | undefined,
     private readonly pick: Choices = choices,
+    private readonly flashEvidence: (
+      folder: vscode.WorkspaceFolder,
+    ) => Promise<readonly FlashEvent[]> = () => Promise.resolve([]),
   ) {}
   command(): vscode.Disposable {
     return vscode.commands.registerCommand(studioIds.diagnosticReport, () =>
@@ -154,6 +158,22 @@ export class DiagnosticReportPanel implements vscode.Disposable {
     if (!this.opened(folder)) return;
     return { entry, state: result.state, checkedAt: Date.now() };
   }
+  private localEvidence(
+    folder: vscode.WorkspaceFolder,
+    profile: FirmwareProfile,
+    selected: readonly Evidence[],
+  ) {
+    const simulation = selected.includes('simulation')
+      ? this.simulation(folder)
+      : undefined;
+    const physical = selected.includes('physical')
+      ? this.physical(folder, profile)
+      : undefined;
+    return {
+      ...(simulation ? { simulation } : {}),
+      ...(physical ? { physical } : {}),
+    };
+  }
   private async collect(
     folder: vscode.WorkspaceFolder,
     profile: FirmwareProfile,
@@ -164,20 +184,18 @@ export class DiagnosticReportPanel implements vscode.Disposable {
       ? await this.selectedFirmware(folder, profile)
       : undefined;
     if (!this.opened(folder)) return;
-    const simulation = selected.includes('simulation')
-      ? this.simulation(folder)
+    const flash = selected.includes('flash')
+      ? await this.flashEvidence(folder)
       : undefined;
-    const physical = selected.includes('physical')
-      ? this.physical(folder, profile)
-      : undefined;
+    if (!this.opened(folder)) return;
     const data: ReportInput = {
       project,
       profile,
       selected,
       generatedAt: Date.now(),
+      ...(flash ? { flash } : {}),
       ...(firmware ? { firmware } : {}),
-      ...(simulation ? { simulation } : {}),
-      ...(physical ? { physical } : {}),
+      ...this.localEvidence(folder, profile, selected),
       ...(selected.includes('build')
         ? {
             records: this.records(),
@@ -185,6 +203,12 @@ export class DiagnosticReportPanel implements vscode.Disposable {
           }
         : {}),
     };
+    this.renderReport(folder, data);
+  }
+  private renderReport(
+    folder: vscode.WorkspaceFolder,
+    data: ReportInput,
+  ): void {
     const report = createDiagnosticReport(data);
     this.session?.panel.dispose();
     const panel = vscode.window.createWebviewPanel(

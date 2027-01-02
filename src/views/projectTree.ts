@@ -90,6 +90,7 @@ export class ProjectTree
       case 'studio-device':
         return [
           entry('First connection setup', 'checklist', studioIds.setupWizard),
+          entry('Flash and recovery lab', 'shield', studioIds.flashLab),
           entry('Physical validation lab', 'beaker', studioIds.physicalLab),
           entry('Diagnostic report', 'file-text', studioIds.diagnosticReport),
           entry('Cardputer ADV pin map', 'circuit-board', studioIds.advPinMap),

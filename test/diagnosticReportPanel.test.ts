@@ -23,6 +23,7 @@ it('opens only after explicit selection, previews evidence and exports a new fil
   const collect = vi.fn(() => []);
   const simulator = vi.fn(() => undefined);
   const physical = vi.fn(() => undefined);
+  const flash = vi.fn(() => Promise.resolve([]));
   const report = new DiagnosticReportPanel(
     archive,
     new FirmwareHistory(),
@@ -34,6 +35,7 @@ it('opens only after explicit selection, previews evidence and exports a new fil
       sections: () => Promise.resolve(['build']),
       firmware: () => Promise.resolve(undefined),
     },
+    flash,
   );
   try {
     await writeFile(join(root, 'CMakeLists.txt'), 'project(BasaltOS)');
@@ -59,6 +61,7 @@ it('opens only after explicit selection, previews evidence and exports a new fil
     expect(verify).not.toHaveBeenCalled();
     expect(simulator).not.toHaveBeenCalled();
     expect(physical).not.toHaveBeenCalled();
+    expect(flash).not.toHaveBeenCalled();
     const path = join(root, 'diagnostic.txt');
     vi.mocked(vscode.window.showSaveDialog).mockResolvedValue(
       vscode.Uri.file(path),

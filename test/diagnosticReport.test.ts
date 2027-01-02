@@ -26,7 +26,7 @@ it('separates unavailable and omitted evidence without a global verdict', () => 
   const limited = createDiagnosticReport({ ...base, selected: ['build'] });
   expect(limited.sections.map((s) => s.id)).toEqual(['build']);
   expect(reportText(limited)).toContain(
-    'Not selected: Firmware, Simulator, Physical checklist',
+    'Not selected: Firmware, Simulator, Physical checklist, Flash journal (contains device MAC)',
   );
 });
 
@@ -146,5 +146,29 @@ it('does not present an invalid binary as verified or cross-link mismatched prof
     }),
   );
   expect(mismatch).not.toContain('a'.repeat(64));
-  expect(mismatch).not.toContain('Pending: 8');
+  expect(mismatch).not.toContain('Pending: 15');
+});
+
+it('includes private board identity only when flash journal is explicitly selected', () => {
+  const flash = [
+    {
+      time,
+      step: 'identity',
+      result: 'passed',
+      board: {
+        chip: 'esp32s3',
+        port: 'COM7',
+        mac: '12:34:56:78:90:ab',
+        flashBytes: 8388608,
+      },
+    },
+  ] as const;
+  const omitted = reportText(createDiagnosticReport({ ...base, flash }));
+  expect(omitted).not.toContain('12:34:56:78:90:ab');
+  const included = reportText(
+    createDiagnosticReport({ ...base, selected: ['flash'], flash }),
+  );
+  expect(included).toContain('12:34:56:78:90:ab');
+  expect(included).toContain('No automatic hardware certification');
+  expect(included).not.toContain('SECRET');
 });

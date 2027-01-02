@@ -1,11 +1,19 @@
+import { join } from 'node:path';
+
 import * as vscode from 'vscode';
 
 import { BuildCenter } from './build/buildCenter';
 import { FirmwareArchive } from './build/firmwareArchive';
-import { FirmwareHistory, type HistoryStorage } from './build/firmwareHistory';
+import {
+  checkoutKey,
+  FirmwareHistory,
+  type HistoryStorage,
+} from './build/firmwareHistory';
 import { AppearancePreference, appearanceStorageKey } from './core/appearance';
 import { firmwareProfiles } from './core/buildTypes';
 import { studioIds } from './core/studioIds';
+import { LocalFlashArchive } from './physical/flashArchive';
+import { FlashLab } from './physical/flashLab';
 import { SerialMonitor } from './serial/serialMonitor';
 import { registerSimulatorCommands } from './simulator/simulatorCommands';
 import { openAdvPinMap } from './views/advPinMapPanel';
@@ -67,6 +75,13 @@ export function activate(
     archive,
   );
   const serial = new SerialMonitor(() => tree.refresh());
+  const flash = new FlashLab(
+    archive,
+    serial,
+    context.storageUri?.scheme === 'file'
+      ? context.storageUri.fsPath
+      : undefined,
+  );
   const setup = new SetupWizard(
     history,
     () => serial.status,
@@ -81,6 +96,16 @@ export function activate(
     () => center.records(),
     (folder) => preview.reportEvidence(folder),
     (folder, profile) => physical.reportEvidence(folder, profile),
+    undefined,
+    (folder) =>
+      context.storageUri?.scheme === 'file'
+        ? new LocalFlashArchive(
+            join(
+              context.storageUri.fsPath,
+              'flash-project-' + checkoutKey(folder.uri.toString()),
+            ),
+          ).latest()
+        : Promise.resolve([]),
   );
   context.subscriptions.push(
     tree,
@@ -114,6 +139,8 @@ export function activate(
     vscode.commands.registerCommand(studioIds.memoryAnalyzer, () =>
       openMemoryAnalyzer(history, center.records()),
     ),
+    flash,
+    flash.command(),
     serial,
     ...serial.commands(),
     setup,
